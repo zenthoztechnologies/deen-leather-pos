@@ -20,7 +20,9 @@ export type AdminTab =
   | 'reports'
   | 'shifts'
   | 'labels'
-  | 'drive' | 'papers'
+  | 'drive'
+  | 'papers'
+  | 'warehouse'
   | 'settings';
 
 export const PERIODS: { value: Period; label: string }[] = [

@@ -17,6 +17,7 @@ import {
   Truck,
   Users,
   Wallet,
+  Warehouse as WarehouseIcon,
 } from 'lucide-react';
 import { Shell, type NavItem } from '../../components/Shell';
 import { useStore } from '../../context/StoreContext';
@@ -34,6 +35,7 @@ import { Accounts } from './Accounts';
 import { TaxPortal } from './TaxPortal';
 import { MonthlyReports } from './MonthlyReports';
 import { Suppliers } from './Suppliers';
+import { Warehouse } from './Warehouse';
 import { Purchasing } from './Purchasing';
 import { PendingBills } from '../cashier/PendingBills';
 import { GlobalSearch, useSearchHotkey } from '../../components/GlobalSearch';
@@ -69,6 +71,7 @@ export default function AdminPortal() {
     { id: 'tax', label: 'Tax & IRD Portal', icon: Landmark },
     { id: 'reports', label: 'Monthly Reports', icon: FileText },
     { id: 'products', label: 'Products & Stock', icon: Package, badge: lowCount || undefined },
+    { id: 'warehouse', label: 'Warehouse', icon: WarehouseIcon },
     { id: 'purchasing', label: 'Purchasing', icon: ClipboardList, badge: awaitingDelivery || undefined },
     { id: 'suppliers', label: 'Suppliers', icon: Truck },
     { id: 'customers', label: 'Customers & Credit', icon: Users },
@@ -135,6 +138,7 @@ export default function AdminPortal() {
         {tab === 'tax' && <TaxPortal store={store} setStore={setStore} />}
         {tab === 'reports' && <MonthlyReports store={store} setStore={setStore} />}
         {tab === 'products' && <Products initialLowOnly={lowOnly} />}
+        {tab === 'warehouse' && <Warehouse go={go} />}
         {tab === 'purchasing' && <Purchasing />}
         {tab === 'suppliers' && <Suppliers />}
         {tab === 'customers' && <Customers />}

@@ -24,6 +24,7 @@ import { PaymentBadge, ReceiptModal } from '../../components/Receipt';
 import { BarList, ColumnChart, type ColumnDatum } from './charts';
 import { reorderLevelOf } from '../../lib/purchasing';
 import { adminPage, type AdminTab, StoreSwitch } from './shared';
+import { useWarehouse, WarehouseFigures } from './Warehouse';
 
 const DAY = 86400000;
 
@@ -171,6 +172,7 @@ export const Dashboard: React.FC<{
     .filter((x) => x.qty <= reorderLevelOf(x.p, settings))
     .sort((a, b) => a.qty - b.qty);
 
+  const warehouse = useWarehouse();
   const pendingBills = orders.filter((o) => o.status === 'pending');
   const payTotal = stats.pay.cash + stats.pay.card + stats.pay.bank + stats.pay.cheque + stats.pay.credit || 1;
   const retailNames = outlets.filter((o) => !o.isWarehouse).map((o) => o.shortName);
@@ -243,6 +245,22 @@ export const Dashboard: React.FC<{
           note={`${stats.margin.toFixed(0)}% gross margin`}
         />
       </div>
+
+      {warehouse && (
+        <Panel
+          className="mt-3"
+          title="Warehouse"
+          subtitle={warehouse.warehouse.shortName}
+          actions={
+            <Button size="sm" variant="ghost" onClick={() => go('warehouse')}>
+              Open warehouse
+              <ArrowRight className="size-3.5" />
+            </Button>
+          }
+        >
+          <WarehouseFigures w={warehouse} />
+        </Panel>
+      )}
 
       {/* Charts Row */}
       <div className="mt-3 grid gap-3 xl:grid-cols-3">
