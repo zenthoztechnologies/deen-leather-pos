@@ -7,6 +7,7 @@ import { unitShort } from '../../lib/conversions';
 import { isOpenPo, lineOutstanding, onOrderByProduct, PO_STATUS_LABEL, reorderLevelOf } from '../../lib/purchasing';
 import { Badge, Button, cx, EmptyState, Field, Modal, PageHeader, Panel, ProductImage, Segmented, useToast } from '../../components/ui';
 import { adminPage, type AdminTab } from './shared';
+import { StockLink } from './StockLink';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -145,11 +146,14 @@ export const Warehouse: React.FC<{ go: (t: AdminTab) => void }> = ({ go }) => {
     <div className={adminPage}>
       <PageHeader
         title="Warehouse"
-        subtitle={`${w.warehouse.shortName} · ${w.warehouse.address}`}
+        subtitle="Stock kept for both shops"
         actions={
-          <Button variant="primary" icon={ClipboardList} onClick={() => go('purchasing')}>
-            Order stock
-          </Button>
+          <>
+            <StockLink />
+            <Button variant="primary" icon={ClipboardList} onClick={() => go('purchasing')}>
+              Order stock
+            </Button>
+          </>
         }
       />
       <WarehouseFigures w={w} />

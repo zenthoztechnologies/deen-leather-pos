@@ -5,7 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useActions, useStore } from '../context/StoreContext';
 import { paperForOrder, paperStatus, paperTotals } from '../lib/documents';
 import { date, dateTime, lkr } from '../lib/format';
-import { StoreSwitch } from '../portals/admin/shared';
+import { useShopView } from '../portals/admin/shared';
 import { PaperEditor, type PaperDraft } from './PaperEditor';
 import { PaperBadge, PaperModal } from './PaperModal';
 import { Button, EmptyState, IconButton, Modal, PageHeader, Panel, Segmented, useToast } from './ui';
@@ -50,7 +50,7 @@ export const Papers: React.FC<{ outletId?: string }> = ({ outletId }) => {
   const { user } = useAuth();
   const toast = useToast();
   const [kind, setKind] = useState<SalesPaper['kind']>('invoice');
-  const [store, setStore] = useState('all');
+  const store = useShopView();
   const [q, setQ] = useState('');
   const [limit, setLimit] = useState(PAGE);
   const [picking, setPicking] = useState(false);
@@ -118,7 +118,6 @@ export const Papers: React.FC<{ outletId?: string }> = ({ outletId }) => {
             { value: 'quotation', label: 'Quotations' },
           ]}
         />
-        {!outletId && <StoreSwitch value={store} onChange={setStore} />}
       </div>
 
       <Panel padded={false}>
@@ -139,7 +138,7 @@ export const Papers: React.FC<{ outletId?: string }> = ({ outletId }) => {
                   </div>
                   <div className="mt-0.5 truncate text-xs text-slate-500">
                     {p.customerName || 'Customer'} · {date(p.date)}
-                    {!outletId && ` · ${outlets.find((o) => o.id === p.outletId)?.shortName ?? ''}`}
+                    {shopId === 'all' && ` · ${outlets.find((o) => o.id === p.outletId)?.shortName ?? ''}`}
                     {p.slips.length > 0 && ` · ${p.slips.length} ${p.slips.length === 1 ? 'slip' : 'slips'}`}
                   </div>
                 </div>

@@ -27,7 +27,7 @@ export const OUTLETS: Outlet[] = [
   {
     id: 'store-warehouse',
     name: 'Leather House Warehouse, Mawilmada',
-    shortName: 'Mawilmada Warehouse',
+    shortName: 'Warehouse',
     code: 'WH',
     address: 'Mawilmada Industrial Zone, Kandy',
     phone: '+94 81 223 9900',
@@ -235,6 +235,7 @@ export const createSeed = (): StoreData => {
     supplierBills: [],
     purchaseOrders: [],
     goodsReceipts: [],
+    moves: [],
     orders: [],
     shifts: [],
     expenses: [],

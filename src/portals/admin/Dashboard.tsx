@@ -23,7 +23,7 @@ import { Badge, Button, cx, EmptyState, PageHeader, Panel, ProductImage } from '
 import { PaymentBadge, ReceiptModal } from '../../components/Receipt';
 import { BarList, ColumnChart, type ColumnDatum } from './charts';
 import { reorderLevelOf } from '../../lib/purchasing';
-import { adminPage, type AdminTab, StoreSwitch } from './shared';
+import { adminPage, type AdminTab, useShopView, useReportHead } from './shared';
 import { useWarehouse, WarehouseFigures } from './Warehouse';
 
 const DAY = 86400000;
@@ -76,10 +76,10 @@ const Kpi: React.FC<{
 };
 
 export const Dashboard: React.FC<{
-  store: string;
-  setStore: (s: string) => void;
   go: (t: AdminTab, o?: { lowOnly?: boolean }) => void;
-}> = ({ store, setStore, go }) => {
+}> = ({ go }) => {
+  const store = useShopView();
+  const head = useReportHead(store);
   const { orders, products, outlets, settings } = useStore();
   const [open, setOpen] = useState<Order | null>(null);
 
@@ -173,17 +173,15 @@ export const Dashboard: React.FC<{
     .sort((a, b) => a.qty - b.qty);
 
   const warehouse = useWarehouse();
-  const pendingBills = orders.filter((o) => o.status === 'pending');
+  const pendingBills = orders.filter((o) => o.status === 'pending' && (store === 'all' || o.outletId === store));
   const payTotal = stats.pay.cash + stats.pay.card + stats.pay.bank + stats.pay.cheque + stats.pay.credit || 1;
-  const retailNames = outlets.filter((o) => !o.isWarehouse).map((o) => o.shortName);
   const outletName = (id: string) => outlets.find((o) => o.id === id)?.shortName ?? '';
 
   return (
     <div className={adminPage}>
       <PageHeader
-        title={`${greeting()}, ${settings.businessName}`}
-        subtitle={`Live performance across ${retailNames.join(' & ')}.`}
-        actions={<StoreSwitch value={store} onChange={setStore} />}
+        title={`${greeting()}, ${head.name}`}
+        subtitle={`Live performance across ${retail.map((o) => o.shortName).join(' & ')}.`}
       />
 
       {/* Pending bills notification banner if any */}
@@ -250,7 +248,7 @@ export const Dashboard: React.FC<{
         <Panel
           className="mt-3"
           title="Warehouse"
-          subtitle={warehouse.warehouse.shortName}
+          subtitle="Stock kept for both shops"
           actions={
             <Button size="sm" variant="ghost" onClick={() => go('warehouse')}>
               Open warehouse

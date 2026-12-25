@@ -15,10 +15,7 @@ export const AccessPanel: React.FC = () => {
       <div className="space-y-2">
         {LOGINS.map((l) => (
           <div key={l.username} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/50 p-3 ring-1 ring-brand-100">
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-slate-800">{l.name}</div>
-              <div className="text-xs text-slate-500">{l.place}</div>
-            </div>
+            <div className="min-w-0 flex-1 text-sm font-semibold text-slate-800">{l.name}</div>
             <Button size="sm" icon={KeyRound} onClick={() => setChanging(l)}>
               Change password
             </Button>

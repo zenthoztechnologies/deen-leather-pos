@@ -368,3 +368,38 @@ test('password guessing is stopped, even when all guesses arrive together', asyn
   assert.equal(replies.filter((r) => r.status === 429).length, 12);
   assert.equal((await call('/api/login', { ip: '2.2.2.2', body: { username: 'owner', key: key('9') } })).status, 200);
 });
+
+test('the stock page opens with its link alone, and only current figures replace it', async () => {
+  // The passwords were changed by the tests above.
+  const signIn = async (username, c) => (await call('/api/login', { ip: '3.3.3.3', body: { username, key: key(c) } })).body.token;
+  const owner = await signIn('owner', '9');
+  const till = await signIn('deen-leather', 'e');
+  const view = (key) => call('/api/stock', { headers: { 'X-Stock-Key': key } });
+  assert.equal((await call('/api/stock/link')).status, 401);
+  assert.equal((await call('/api/stock/link', { token: till })).status, 403);
+  const { key: link } = (await call('/api/stock/link', { token: owner })).body;
+  assert.match(link, /^[0-9a-f]{32}$/);
+  assert.equal((await call('/api/stock')).status, 403);
+  assert.equal((await view('0'.repeat(32))).status, 403);
+  assert.deepEqual((await view(link)).body, { places: [], products: [], moves: [] });
+
+  const { epoch } = await db.prepare('SELECT epoch FROM sync_state').first();
+  const { seq } = await db.prepare('SELECT COALESCE(MAX(seq), 0) seq FROM events WHERE epoch = ?').bind(epoch).first();
+  const put = (name, e = epoch, c = seq, token = till) => call(`/api/stock?epoch=${e}&cursor=${c}`, { token, raw: `{"places":[{"name":"${name}"}],"products":[],"moves":[]}` });
+  const shown = async () => (await view(link)).body.places[0]?.name;
+
+  assert.equal((await call(`/api/stock?epoch=${epoch}&cursor=${seq}`, { raw: '{"places":[]}' })).status, 401);
+  assert.equal((await put('now')).status, 200);
+  assert.equal(await shown(), 'now');
+  // Behind, or claiming changes that do not exist.
+  await put('ahead', epoch, seq + 1);
+  await put('ahead', epoch + 1, seq);
+  if (seq > 0) await put('old', epoch, seq - 1);
+  assert.equal(await shown(), 'now');
+  assert.equal((await call(`/api/stock?epoch=${epoch}&cursor=${seq}`, { token: till, raw: '<b>' })).status, 400);
+
+  const fresh = (await call('/api/stock/link', { token: owner, method: 'POST' })).body.key;
+  assert.notEqual(fresh, link);
+  assert.equal((await view(link)).status, 403);
+  assert.equal((await view(fresh)).status, 200);
+});

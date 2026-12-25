@@ -1,8 +1,13 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 import './lib/device';
+
+// The stock page needs no sign-in, so it loads none of the POS.
+const StockPage = lazy(() => import('./portals/StockPage'));
+const stock = window.location.pathname.replace(/\/$/, '') === '/stock';
+if (stock) document.title = 'Stock · Leather House';
 
 // Keep the app on the device so it opens without internet (a power cut also takes the router down).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
@@ -16,6 +21,12 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    {stock ? (
+      <Suspense fallback={null}>
+        <StockPage />
+      </Suspense>
+    ) : (
+      <App />
+    )}
   </React.StrictMode>
 );

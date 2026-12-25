@@ -4,6 +4,7 @@ import { changePassword, cleanUp, login, setup, status } from './auth';
 import { addSlip, changeFile, deleteFile, driveSpace, fileBill, filePaper, listFiles, newFolder, openFile, openSlip, uploadFile } from './files';
 import { addPhoto, addUpload, backUp, backUpFull, backUpNow, getPhoto, storageStatus } from './google';
 import { HttpError, json } from './http';
+import { getStockView, putStockView, stockLink } from './stock';
 import { putSnapshot, sync } from './sync';
 
 const route = async (request: Request, env: Env): Promise<Response> => {
@@ -59,6 +60,13 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return saveEmailSettings(request, env);
     case 'POST /api/email/test':
       return sendTestEmail(request, env);
+    case 'GET /api/stock':
+      return getStockView(request, env);
+    case 'POST /api/stock':
+      return putStockView(request, env);
+    case 'GET /api/stock/link':
+    case 'POST /api/stock/link':
+      return stockLink(request, env);
     case 'GET /api/storage':
       return storageStatus(request, env);
     case 'POST /api/backup':

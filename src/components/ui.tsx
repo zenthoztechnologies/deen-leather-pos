@@ -84,14 +84,18 @@ export const ProductImage: React.FC<{ src?: string; alt?: string; className?: st
 
 /* ---------- Brand ---------- */
 
-export const Logo: React.FC<{ compact?: boolean; subtitle?: string }> = ({ compact, subtitle }) => (
+export const Logo: React.FC<{ compact?: boolean; subtitle?: string; brand?: { name: string; logo: string } }> = ({ compact, subtitle, brand }) => (
   <div className="flex items-center gap-2.5">
-    <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-600 via-amber-700 to-brand-700 text-white shadow-lg shadow-amber-600/30 font-bold">
-      <Layers className="size-5" />
-    </div>
+    {brand?.logo ? (
+      <img src={brand.logo} alt="" className="size-10 shrink-0 rounded-xl object-contain" />
+    ) : (
+      <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-600 via-amber-700 to-brand-700 text-white shadow-lg shadow-amber-600/30 font-bold">
+        <Layers className="size-5" />
+      </div>
+    )}
     {!compact && (
       <div className="min-w-0 leading-tight">
-        <div className="font-brand text-lg font-bold tracking-tight text-slate-900">Leather House</div>
+        <div className="font-brand text-lg font-bold tracking-tight text-slate-900">{brand?.name ?? 'Leather House'}</div>
         {subtitle ? (
           <div className="truncate text-[11px] font-semibold tracking-wide text-brand-600 uppercase">{subtitle}</div>
         ) : (

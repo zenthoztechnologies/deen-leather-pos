@@ -417,7 +417,7 @@ export const PaymentModal: React.FC<{
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. Cut 2 pieces of 2ft 2in; Pick up at Katugastota store"
+            placeholder="e.g. Cut 2 pieces of 2ft 2in; Pick up at Liberty Rexine"
             className="field"
           />
         </Field>

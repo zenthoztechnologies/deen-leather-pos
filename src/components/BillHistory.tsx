@@ -3,7 +3,7 @@ import { Eye, FilePlus2, History, Pencil, Printer, Search, Trash2 } from 'lucide
 import type { Order } from '../types/pos';
 import { useActions, useStore } from '../context/StoreContext';
 import { dateTime, lkr } from '../lib/format';
-import { PERIODS, inPeriod, periodStart, StoreSwitch, type Period } from '../portals/admin/shared';
+import { PERIODS, inPeriod, periodStart, useShopView, type Period } from '../portals/admin/shared';
 import { Button, EmptyState, IconButton, Modal, PageHeader, Panel, Segmented, useToast } from './ui';
 import { PaymentBadge, ReceiptModal } from './Receipt';
 import { BillEditor } from './BillEditor';
@@ -22,7 +22,7 @@ export const BillHistory: React.FC<{
   const { deleteOrder } = useActions();
   const toast = useToast();
 
-  const [store, setStore] = useState('all');
+  const store = useShopView();
   const [period, setPeriod] = useState<Period>('7d');
   const [status, setStatus] = useState<StatusFilter>('all');
   const [q, setQ] = useState('');
@@ -78,7 +78,6 @@ export const BillHistory: React.FC<{
           }}
           options={PERIODS}
         />
-        {ownerView && <StoreSwitch value={store} onChange={setStore} />}
         <Segmented
           size="sm"
           value={status}
@@ -110,7 +109,7 @@ export const BillHistory: React.FC<{
                 </div>
                 <div className="mt-0.5 truncate text-xs text-slate-500">
                   {o.customerName ?? 'Walk-in customer'} · {dateTime(o.createdAt)}
-                  {ownerView && ` · ${outletName(o.outletId)}`}
+                  {storeId === 'all' && ` · ${outletName(o.outletId)}`}
                 </div>
               </button>
               <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">

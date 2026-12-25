@@ -382,6 +382,20 @@ export interface Settings {
   vatNumber?: string;
 }
 
+/** Stock that went from one place to another, or in or out of one. */
+export interface StockMove {
+  id: string;
+  at: string; // ISO
+  by: string; // login
+  kind: 'sold' | 'billChanged' | 'billDeleted' | 'moved' | 'delivery' | 'counted' | 'added' | 'removed' | 'edited';
+  productId: string;
+  name: string;
+  unit: MeasurementUnit;
+  qty: number;
+  from?: string; // outletId
+  to?: string;
+}
+
 export interface StoreData {
   version: number;
   outlets: Outlet[];
@@ -395,6 +409,8 @@ export interface StoreData {
   shifts: Shift[];
   expenses: Expense[];
   papers: SalesPaper[];
+  /** Newest first. */
+  moves: StockMove[];
   settings: Settings;
 }
 

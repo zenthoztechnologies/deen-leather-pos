@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -32,9 +32,11 @@ import { useActions, useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { date, dateTime, lkr, lkrCompact, lkrWhole } from '../../lib/format';
 import { Badge, Button, EmptyState, Field, Modal, PageHeader, Panel, Segmented, useToast } from '../../components/ui';
-import { adminPage, downloadCsv, PERIODS, type Period, periodStart, StoreSwitch } from './shared';
+import { adminPage, downloadCsv, PERIODS, type Period, periodStart, useShopView, useReportHead } from './shared';
 
-export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }> = ({ store, setStore }) => {
+export const Accounts: React.FC = () => {
+  const store = useShopView();
+  const head = useReportHead(store);
   const { orders, expenses = [], outlets, settings } = useStore();
   const { addExpense, deleteExpense } = useActions();
   const { user } = useAuth();
@@ -48,7 +50,10 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
 
   // New Expense form state
   const [expCategory, setExpCategory] = useState<ExpenseCategory>('Salaries & Wages');
-  const [expOutlet, setExpOutlet] = useState(outlets[0]?.id || 'store-kcc');
+  const [expOutlet, setExpOutlet] = useState(store === 'all' ? outlets[0]?.id || 'store-kcc' : store);
+  useEffect(() => {
+    if (store !== 'all') setExpOutlet(store);
+  }, [store]);
   const [expAmount, setExpAmount] = useState('');
   const [expDesc, setExpDesc] = useState('');
   const [expVoucher, setExpVoucher] = useState('');
@@ -166,7 +171,7 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
     const storeLabel = store === 'all' ? 'All Stores' : outlets.find((o) => o.id === store)?.shortName || store;
 
     downloadCsv(`financial-statement-${period}-${store}.csv`, [
-      [`FINANCIAL & PROFIT STATEMENT - ${settings.businessName.toUpperCase()}`],
+      [`FINANCIAL & PROFIT STATEMENT - ${head.name.toUpperCase()}`],
       ['Period', pLabel],
       ['Location', storeLabel],
       ['Generated On', new Date().toLocaleString()],
@@ -240,7 +245,6 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
 
       {/* Filters: Period & Store */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <StoreSwitch value={store} onChange={setStore} />
         <Segmented size="sm" value={period} onChange={setPeriod} options={PERIODS} />
       </div>
 

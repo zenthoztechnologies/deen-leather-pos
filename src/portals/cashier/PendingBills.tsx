@@ -377,7 +377,7 @@ export const PendingBills: React.FC<{ onStartSale?: () => void; outletId?: strin
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
               className="field"
-              placeholder="e.g. Customer will pick up at Senanayake Veediya shop at 5pm. Paid 500 advance."
+              placeholder="e.g. Customer will pick up at Deen Leather at 5pm. Paid 500 advance."
               autoFocus
             />
           </Field>

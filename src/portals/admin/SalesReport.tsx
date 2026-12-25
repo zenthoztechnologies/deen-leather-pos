@@ -20,7 +20,7 @@ import { dateTime, lkr, num } from '../../lib/format';
 import { orderProfit } from '../../lib/totals';
 import { Button, EmptyState, Modal, PageHeader, Panel, Segmented, useToast } from '../../components/ui';
 import { PaymentBadge, ReceiptModal } from '../../components/Receipt';
-import { adminPage, downloadCsv, inPeriod, PERIODS, periodStart, StoreSwitch, type Period } from './shared';
+import { adminPage, downloadCsv, inPeriod, PERIODS, periodStart, useShopView, type Period } from './shared';
 
 const Tile: React.FC<{ label: string; value: string; note?: string; icon: React.ElementType }> = ({
   label,
@@ -40,7 +40,8 @@ const Tile: React.FC<{ label: string; value: string; note?: string; icon: React.
 
 const PAGE = 50;
 
-export const SalesReport: React.FC<{ store: string; setStore: (s: string) => void }> = ({ store, setStore }) => {
+export const SalesReport: React.FC = () => {
+  const store = useShopView();
   const { orders, outlets } = useStore();
   const { deleteOrder, updateOrderNote } = useActions();
   const toast = useToast();
@@ -191,8 +192,6 @@ export const SalesReport: React.FC<{ store: string; setStore: (s: string) => voi
           }}
           options={PERIODS}
         />
-
-        <StoreSwitch value={store} onChange={setStore} />
 
         <Segmented
           size="sm"

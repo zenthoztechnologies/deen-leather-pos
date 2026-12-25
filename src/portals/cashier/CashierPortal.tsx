@@ -74,7 +74,7 @@ export default function CashierPortal() {
         <div className="min-w-0 leading-tight">
           <div className="truncate text-sm font-bold text-slate-900">
             <span className="sm:hidden">{outlet.shortName}</span>
-            <span className="hidden sm:inline">{outlet.name}</span>
+            <span className="hidden sm:inline">{outlet.brand ?? outlet.shortName}</span>
           </div>
           <div className="flex items-center gap-1 truncate text-[11px] text-slate-500">
             {shift ? (

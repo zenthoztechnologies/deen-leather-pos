@@ -4,7 +4,7 @@ import type { Outlet, Settings as SettingsType } from '../../types/pos';
 import { useActions, useStore } from '../../context/StoreContext';
 import { Badge, Button, Field, Modal, PageHeader, Panel, Segmented, Toggle, useToast } from '../../components/ui';
 import { AppearancePanel, PrinterPanel, ShortcutsPanel, SyncPanel } from '../../components/DeviceSettings';
-import { adminPage } from './shared';
+import { adminPage, useShopView } from './shared';
 import { LetterheadPanel, NumbersPanel } from './PaperSettings';
 import { EmailPanel } from './EmailPanel';
 import { AccessPanel, StoragePanel } from './AccessPanel';
@@ -30,8 +30,12 @@ const OutletCard: React.FC<{ outlet: Outlet }> = ({ outlet }) => {
           <Badge tone="brand">Leather House</Badge>
         )}
       </div>
-      <Field label="Name on receipts">
-        <input value={f.name} onChange={(e) => set('name', e.target.value)} className="field" />
+      <Field label={outlet.isWarehouse ? 'Name' : 'Shop name, on screen and on receipts'}>
+        <input
+          value={outlet.isWarehouse ? f.shortName : (f.brand ?? f.shortName)}
+          onChange={(e) => setF((s) => ({ ...s, shortName: e.target.value, ...(!outlet.isWarehouse && { brand: e.target.value }) }))}
+          className="field"
+        />
       </Field>
       <Field label="Address in Kandy">
         <input value={f.address} onChange={(e) => set('address', e.target.value)} className="field" />
@@ -66,6 +70,7 @@ const OutletCard: React.FC<{ outlet: Outlet }> = ({ outlet }) => {
 };
 
 export const Settings: React.FC = () => {
+  const store = useShopView();
   const { settings, outlets } = useStore();
   const { updateSettings, updateConversionSettings, resetData } = useActions();
   const toast = useToast();
@@ -107,6 +112,22 @@ export const Settings: React.FC = () => {
   const testRate = parseFloat(testPricePerM) || 0;
   const testResult = convertToBaseUnit(testNumQty, testUnit, testNumInches, 'meter', conv);
   const testCalculatedTotal = Math.round(testResult.baseQty * testRate * 100) / 100;
+
+  if (store !== 'all') {
+    const shop = outlets.find((o) => o.id === store)!;
+    return (
+      <div className={adminPage}>
+        <PageHeader title={`${shop.brand ?? shop.shortName} settings`} subtitle="Only for this shop. Choose All at the top for logins, printers, units, emails and backups." />
+        <div className="grid gap-4 xl:grid-cols-2">
+          <LetterheadPanel />
+          <NumbersPanel />
+          <Panel title="Shop details" subtitle="Printed on this shop's receipts">
+            <OutletCard key={shop.id} outlet={shop} />
+          </Panel>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={adminPage}>

@@ -6,6 +6,7 @@ import { letterheadOf, viewOf } from '../../lib/documents';
 import { smallImage } from '../../lib/images';
 import { defaultRule, nextSeq, numberFormat, ruleOf, usedNumbers } from '../../lib/numbering';
 import { PaperPreview, usePageRows } from '../../components/PaperPages';
+import { useShopView } from './shared';
 import { Button, Field, Panel, Segmented, useToast } from '../../components/ui';
 
 const Picture: React.FC<{ label: string; value: string; size: [number, number]; onChange: (v: string) => void }> = ({ label, value, size, onChange }) => {
@@ -97,11 +98,12 @@ const Preview: React.FC<{ outlet: Outlet }> = ({ outlet }) => {
 
 const useShop = () => {
   const { outlets } = useStore();
-  const shops = outlets.filter((o) => !o.isWarehouse);
+  const store = useShopView();
+  const shops = outlets.filter((o) => !o.isWarehouse && (store === 'all' || o.id === store));
   const [id, setId] = useState(shops[0].id);
   const outlet = shops.find((o) => o.id === id) ?? shops[0];
-  const picker = <Segmented size="sm" value={outlet.id} onChange={setId} options={shops.map((o) => ({ value: o.id, label: o.shortName }))} />;
-  return { outlet, shops, picker };
+  const picker = shops.length > 1 && <Segmented size="sm" value={outlet.id} onChange={setId} options={shops.map((o) => ({ value: o.id, label: o.shortName }))} />;
+  return { outlet, picker };
 };
 
 export const LetterheadPanel: React.FC = () => {

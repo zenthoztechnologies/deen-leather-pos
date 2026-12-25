@@ -23,7 +23,8 @@ import { useActions, useStore } from '../../context/StoreContext';
 import { date, lkr, lkrCompact } from '../../lib/format';
 import { unitLabel, unitShort } from '../../lib/conversions';
 import { Badge, Button, cx, EmptyState, Field, IconButton, Modal, PageHeader, Panel, ProductImage, Segmented, useToast } from '../../components/ui';
-import { adminPage, downloadCsv } from './shared';
+import { adminPage, downloadCsv, useShopView } from './shared';
+import { StockLink } from './StockLink';
 import { reorderLevelOf } from '../../lib/purchasing';
 
 
@@ -92,8 +93,8 @@ const CsvImportModal: React.FC<CsvImportModalProps> = ({ open, onClose, onImport
         'BaseUnit',
         'Price',
         'CostPrice',
-        'StockSenanayake',
-        'StockKatugastota',
+        'StockDeenLeather',
+        'StockLibertyRexine',
         'StockWarehouse',
         'Barcode',
         'PackQuantity',
@@ -244,8 +245,8 @@ const CsvImportModal: React.FC<CsvImportModalProps> = ({ open, onClose, onImport
             taxRate: existing?.taxRate ?? 0,
             stock: {
               ...existing?.stock,
-              'store-kcc': stockCell('store-kcc', 'senanayake', 'dsv', 'kcc'),
-              'store-katugastota': stockCell('store-katugastota', 'katugastota', 'ktg'),
+              'store-kcc': stockCell('store-kcc', 'deenleather', 'senanayake', 'dsv', 'kcc'),
+              'store-katugastota': stockCell('store-katugastota', 'libertyrexine', 'katugastota', 'ktg'),
               'store-warehouse': stockCell('store-warehouse', 'warehouse', 'wh'),
             },
             image: existing?.image ?? '',
@@ -825,7 +826,7 @@ const StockModal: React.FC<{ product: Product | null; onClose: () => void }> = (
               >
                 {outlets.map((o) => (
                   <option key={o.id} value={o.id}>
-                    {o.name}
+                    {o.shortName}
                   </option>
                 ))}
               </select>
@@ -927,8 +928,11 @@ const StockModal: React.FC<{ product: Product | null; onClose: () => void }> = (
 /* ---------- Main Products Page ---------- */
 
 export const Products: React.FC<{ initialLowOnly?: boolean }> = ({ initialLowOnly = false }) => {
+  const store = useShopView();
   const [isImportOpen, setIsImportOpen] = useState(false);
-  const { products, outlets, settings } = useStore();
+  const { products, outlets: places, settings } = useStore();
+  // With a shop chosen: that shop, and the warehouse it is filled from.
+  const outlets = useMemo(() => places.filter((o) => store === 'all' || o.id === store || o.isWarehouse), [places, store]);
   const { bulkUpsertProducts } = useActions();
   const toast = useToast();
   const [q, setQ] = useState('');
@@ -977,8 +981,8 @@ export const Products: React.FC<{ initialLowOnly?: boolean }> = ({ initialLowOnl
           'BaseUnit',
           'Price (LKR)',
           'CostPrice (LKR)',
-          'Stock Senanayake Veediya',
-          'Stock Katugastota',
+          'Stock Deen Leather',
+          'Stock Liberty Rexine',
           'Stock Warehouse',
           'Barcode',
           'PackQuantity',
@@ -1007,10 +1011,10 @@ export const Products: React.FC<{ initialLowOnly?: boolean }> = ({ initialLowOnl
 
   const totalCatalogValue = useMemo(() => {
     return products.reduce((acc, p) => {
-      const totalUnits = Object.values(p.stock).reduce((s, count) => s + count, 0);
+      const totalUnits = store === 'all' ? Object.values(p.stock).reduce((s, count) => s + count, 0) : (p.stock[store] ?? 0);
       return acc + totalUnits * p.price;
     }, 0);
-  }, [products]);
+  }, [products, store]);
 
   return (
     <div className={adminPage}>
@@ -1019,6 +1023,7 @@ export const Products: React.FC<{ initialLowOnly?: boolean }> = ({ initialLowOnl
         subtitle={`${products.length} materials across ${outlets.map((o) => o.shortName).join(', ')}.`}
         actions={
           <>
+            <StockLink />
             <Button variant="secondary" icon={Download} onClick={handleExportCatalog} className="max-sm:px-2.5">
               <span className="max-sm:hidden">Export CSV</span>
             </Button>
@@ -1044,7 +1049,7 @@ export const Products: React.FC<{ initialLowOnly?: boolean }> = ({ initialLowOnl
             {lkrCompact(totalCatalogValue)}
           </div>
         </div>
-        {retail.slice(0, 2).map((o) => (
+        {(store === 'all' ? retail : outlets).slice(0, 2).map((o) => (
           <div key={o.id} className="tile min-w-0 rounded-2xl p-4">
             <div className="truncate text-xs font-semibold text-slate-500">{o.shortName}</div>
             <div className="mt-1 text-xl font-bold text-brand-700">

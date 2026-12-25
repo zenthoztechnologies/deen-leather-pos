@@ -673,7 +673,7 @@ export const Suppliers: React.FC = () => {
               value={billNotes}
               onChange={(e) => setBillNotes(e.target.value)}
               className="field"
-              placeholder="e.g. Received at Mawilmada warehouse in good condition"
+              placeholder="e.g. Received at the warehouse in good condition"
             />
           </Field>
 

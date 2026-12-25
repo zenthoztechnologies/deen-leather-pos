@@ -35,7 +35,7 @@ import { useAuth } from '../../context/AuthContext';
 import { date, dateTime, lkr, lkrCompact, lkrWhole, num } from '../../lib/format';
 import { unitLabel, unitShort } from '../../lib/conversions';
 import { Button, cx, PageHeader, Panel, PrintPortal, Segmented, useToast } from '../../components/ui';
-import { adminPage, downloadCsv } from './shared';
+import { adminPage, downloadCsv, useShopView, useReportHead } from './shared';
 
 export type MonthlyReportCategory =
   | 'pnl'
@@ -60,10 +60,9 @@ const MONTH_NAMES = [
   'December',
 ];
 
-export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => void }> = ({
-  store,
-  setStore,
-}) => {
+export const MonthlyReports: React.FC = () => {
+  const store = useShopView();
+  const head = useReportHead(store);
   const { orders, expenses = [], products, customers, outlets, settings } = useStore();
   const { user } = useAuth();
   const toast = useToast();
@@ -250,7 +249,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
   };
 
   const monthLabel = `${MONTH_NAMES[selectedMonth]} ${selectedYear}`;
-  const storeLabel = store === 'all' ? 'All Stores (Consolidated)' : outlets.find((o) => o.id === store)?.name || store;
+  const storeLabel = store === 'all' ? 'Deen Leather and Liberty Rexine' : head.name;
 
   // Export CSV Handler based on selected report type
   const handleExportCsv = () => {
@@ -258,7 +257,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
 
     if (reportType === 'pnl') {
       downloadCsv(filename, [
-        [`MONTHLY PROFIT & LOSS STATEMENT - ${settings.businessName.toUpperCase()}`],
+        [`MONTHLY PROFIT & LOSS STATEMENT - ${head.name.toUpperCase()}`],
         ['Period', monthLabel],
         ['Branch / Location', storeLabel],
         ['Generated On', new Date().toLocaleString()],
@@ -280,7 +279,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
       ]);
     } else if (reportType === 'tax') {
       downloadCsv(filename, [
-        [`MONTHLY IRD TAX RETURN & DECLARATION - ${settings.businessName.toUpperCase()}`],
+        [`MONTHLY IRD TAX RETURN & DECLARATION - ${head.name.toUpperCase()}`],
         ['Period', monthLabel],
         ['TIN Number', settings.tinNumber || '102849501-7000'],
         ['VAT Number', settings.vatNumber || '102849501-7000-V'],
@@ -295,7 +294,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
       ]);
     } else if (reportType === 'sales') {
       downloadCsv(filename, [
-        [`MONTHLY SALES & REVENUE REPORT - ${settings.businessName.toUpperCase()}`],
+        [`MONTHLY SALES & REVENUE REPORT - ${head.name.toUpperCase()}`],
         ['Period', monthLabel],
         ['Location', storeLabel],
         [],
@@ -311,7 +310,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
       ]);
     } else if (reportType === 'inventory') {
       downloadCsv(filename, [
-        [`MONTHLY INVENTORY VALUATION REPORT - ${settings.businessName.toUpperCase()}`],
+        [`MONTHLY INVENTORY VALUATION REPORT - ${head.name.toUpperCase()}`],
         ['Valuation Date', new Date().toLocaleDateString('en-GB')],
         ['Location', storeLabel],
         ['Total Stock Units', String(inventoryStats.totalUnits)],
@@ -324,7 +323,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
       ]);
     } else if (reportType === 'debtors') {
       downloadCsv(filename, [
-        [`MONTHLY CUSTOMER DEBTORS & CREDIT AGING REPORT - ${settings.businessName.toUpperCase()}`],
+        [`MONTHLY CUSTOMER DEBTORS & CREDIT AGING REPORT - ${head.name.toUpperCase()}`],
         ['As of Date', new Date().toLocaleDateString('en-GB')],
         ['Total Outstanding Receivables (LKR)', String(debtorsAging.totalDebt)],
         ['Number of Debtors', String(debtorsAging.debtors.length)],
@@ -334,7 +333,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
       ]);
     } else if (reportType === 'expenses') {
       downloadCsv(filename, [
-        [`MONTHLY OPERATING EXPENSE VOUCHER LEDGER - ${settings.businessName.toUpperCase()}`],
+        [`MONTHLY OPERATING EXPENSE VOUCHER LEDGER - ${head.name.toUpperCase()}`],
         ['Period', monthLabel],
         ['Location', storeLabel],
         ['Total Operating Outflow (LKR)', String(displayExpenses)],
@@ -393,7 +392,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
 
       {/* Report Filter Controls: Month, Year, Store, Report Category */}
       <div className="mb-4 rounded-3xl glass p-4 space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 grid-cols-2 sm:max-w-md">
           {/* Month Selector */}
           <div>
             <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
@@ -425,25 +424,6 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
               {[2024, 2025, 2026, 2027].map((y) => (
                 <option key={y} value={y}>
                   {y}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Store / Outlet Selector */}
-          <div>
-            <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
-              Branch Location
-            </label>
-            <select
-              value={store}
-              onChange={(e) => setStore(e.target.value)}
-              className="field font-bold text-sm"
-            >
-              <option value="all">All Stores (Consolidated)</option>
-              {outlets.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.name}
                 </option>
               ))}
             </select>
@@ -504,23 +484,29 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
           {/* Letterhead */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between border-b-2 border-slate-900 pb-5 gap-4">
             <div>
+              {head.logos.length > 0 && (
+                <div className="mb-2 flex gap-2">
+                  {head.logos.map((l) => (
+                    <img key={l} src={l} alt="" className="h-12 rounded-md object-contain" />
+                  ))}
+                </div>
+              )}
               <div className="font-brand text-2xl sm:text-3xl font-extrabold text-slate-950 tracking-tight">
-                {settings.businessName.toUpperCase()}
+                {head.name.toUpperCase()}
               </div>
               <div className="text-xs font-semibold text-slate-700 mt-1">
-                Wholesale & Retail Leather Materials, Upholstery Rexine & Carpets
+                {head.tagline}
               </div>
-              <div className="text-[11px] text-slate-500 mt-0.5">
-                D. S. Senanayake Veediya & Katugastota Road, Kandy · Warehouse: Mawilmada, Kandy
-              </div>
-              <div className="text-[11px] text-slate-500">
-                Phone: 081 223 4567 / 077 123 4567 · Email: info@deenleather.lk
-              </div>
+              {head.lines.map((l) => (
+                <div key={l} className="text-[11px] text-slate-500 mt-0.5">
+                  {l}
+                </div>
+              ))}
             </div>
 
             <div className="sm:text-right text-xs">
               <span className="inline-block rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs font-bold text-slate-800 ring-1 ring-slate-300">
-                REF: DL-{selectedYear}-{String(selectedMonth + 1).padStart(2, '0')}-{reportType.toUpperCase()}
+                REF: {head.name.split(' ').map((w) => w[0]).join('')}-{selectedYear}-{String(selectedMonth + 1).padStart(2, '0')}-{reportType.toUpperCase()}
               </span>
               <div className="mt-2 text-[11px] text-slate-600">
                 <div>Assessment Month: <strong>{monthLabel}</strong></div>
@@ -993,7 +979,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
                 <div className="border-b border-slate-400 pb-1 mb-1 font-bold text-slate-800">
                   Certified Store Manager
                 </div>
-                <div className="text-slate-500">Verified By (Senanayake Veediya / Katugastota Road)</div>
+                <div className="text-slate-500">Verified By</div>
                 <div className="text-slate-400 mt-0.5">Central Management Audit</div>
               </div>
 
@@ -1020,18 +1006,27 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
             {/* Letterhead */}
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
               <div>
-                <div className="font-brand text-2xl font-extrabold text-slate-950">
-                  {settings.businessName.toUpperCase()}
+                {head.logos.length > 0 && (
+                <div className="mb-2 flex gap-2">
+                  {head.logos.map((l) => (
+                    <img key={l} src={l} alt="" className="h-12 rounded-md object-contain" />
+                  ))}
+                </div>
+              )}
+              <div className="font-brand text-2xl font-extrabold text-slate-950">
+                  {head.name.toUpperCase()}
                 </div>
                 <div className="text-xs font-semibold text-slate-700">
-                  Wholesale & Retail Leather Materials, Upholstery Rexine & Carpets
+                  {head.tagline}
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  D. S. Senanayake Veediya & Katugastota Road, Kandy, Sri Lanka · Tel: 081 222 4806
+                {head.lines.map((l) => (
+                <div key={l} className="text-[11px] text-slate-500">
+                  {l}
                 </div>
+              ))}
               </div>
               <div className="text-right text-[11px]">
-                <div className="font-mono font-bold">REF: DL-{selectedYear}-{String(selectedMonth + 1).padStart(2, '0')}-{reportType.toUpperCase()}</div>
+                <div className="font-mono font-bold">REF: {head.name.split(' ').map((w) => w[0]).join('')}-{selectedYear}-{String(selectedMonth + 1).padStart(2, '0')}-{reportType.toUpperCase()}</div>
                 <div>Month: <strong>{monthLabel}</strong></div>
                 <div>Location: <strong>{storeLabel}</strong></div>
               </div>

@@ -5,10 +5,12 @@ import { date, lkr, time } from '../../lib/format';
 import { summarizeShift } from '../../lib/totals';
 import { Avatar, Badge, EmptyState, PageHeader, Panel } from '../../components/ui';
 import { initials } from '../../lib/format';
-import { adminPage } from './shared';
+import { adminPage, useShopView } from './shared';
 
 export const CashUps: React.FC = () => {
-  const { shifts, orders, outlets } = useStore();
+  const store = useShopView();
+  const { shifts: allShifts, orders, outlets } = useStore();
+  const shifts = useMemo(() => (store === 'all' ? allShifts : allShifts.filter((s) => s.outletId === store)), [allShifts, store]);
   const outletName = (id: string) => outlets.find((o) => o.id === id)?.shortName ?? '';
 
   const open = shifts.filter((s) => !s.closedAt);

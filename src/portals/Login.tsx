@@ -70,7 +70,6 @@ export const Login: React.FC = () => {
                   >
                     <img src={LOGOS[s.username]} alt="" className="aspect-square w-full rounded-2xl object-cover" />
                     <span className="mt-3 block text-sm font-bold text-slate-900">{s.name}</span>
-                    <span className="mt-0.5 block text-xs text-slate-500">{s.place}</span>
                   </button>
                 ))}
               </div>

@@ -16,6 +16,8 @@ interface ShellProps<T extends string> {
   active: T;
   onNavigate: (id: T) => void;
   subtitle: string;
+  /** A shop's own name and logo in place of the system's. */
+  brand?: { name: string; logo: string };
   roleLabel: string;
   /** Rail = icon-first sidebar that leaves the till as much room as possible. */
   variant?: 'rail' | 'full';
@@ -24,7 +26,7 @@ interface ShellProps<T extends string> {
   children: React.ReactNode;
 }
 
-export function Shell<T extends string>({ nav, active, onNavigate, subtitle, roleLabel, variant = 'full', sidebarExtra, topBar, children }: ShellProps<T>) {
+export function Shell<T extends string>({ nav, active, onNavigate, subtitle, brand, roleLabel, variant = 'full', sidebarExtra, topBar, children }: ShellProps<T>) {
   const { user, logout } = useAuth();
   const [drawer, setDrawer] = useState(false);
   const rail = variant === 'rail';
@@ -33,7 +35,7 @@ export function Shell<T extends string>({ nav, active, onNavigate, subtitle, rol
     return (
       <div className="flex h-full flex-col">
         <div className={cx('flex items-center', compact ? 'justify-center pt-1 pb-4' : 'justify-between px-2 pb-5')}>
-          <Logo compact={compact} subtitle={subtitle} />
+          <Logo compact={compact} subtitle={subtitle} brand={brand} />
           {inDrawer && (
             <button onClick={() => setDrawer(false)} className="rounded-lg p-1.5 text-slate-500 hover:bg-white" aria-label="Close menu">
               <X className="size-5" />

@@ -11,7 +11,8 @@ import { cartTotals, getEffectiveUnitPrice, lineGross, type Totals } from './tot
 
 /** What a shop's papers show, with the shop's own details where the owner has not set anything. */
 export const letterheadOf = (o: Outlet, settings: Settings): Required<Letterhead> => ({
-  name: o.brand ?? o.name,
+  // Only the name: the address is on the other side of the header.
+  name: o.brand ?? o.name.split(' – ')[0],
   tagline: settings.tagline,
   address: o.address,
   phone: o.phone,

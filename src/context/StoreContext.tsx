@@ -21,6 +21,8 @@ import type {
   PurchaseOrderStatus,
 } from '../types/pos';
 import { sendDigest } from '../lib/digest';
+import { MAX_MOVES, movesBetween } from '../lib/moves';
+import { sendStockView } from '../lib/stockView';
 import { moveStock } from '../lib/stock';
 import { queueBill, saveBills } from '../lib/bills';
 import { nextSeq, numberFormat, ruleOf, unusedNumber, usedNumbers } from '../lib/numbering';
@@ -480,23 +482,23 @@ const EMOJI = /[🀀-🿿☀-➿⬀-⯿]️?s?/gu;
 const noEmoji = (s?: string) => (s ? s.replace(EMOJI, '') : s);
 
 // Branch details that were placeholders in earlier saves are replaced with the real ones.
-const OLD_OUTLET_VALUES: Record<string, Partial<Outlet>> = {
+const OLD_OUTLET_VALUES: Record<string, Partial<Record<'name' | 'shortName' | 'code' | 'address' | 'phone', string[]>>> = {
   'store-kcc': {
-    name: 'Deen Leather – Kandy City Centre',
-    shortName: 'KCC Branch',
-    code: 'KCC',
-    address: 'No. 12, Dalada Veediya (KCC Complex), Kandy',
-    phone: '+94 81 220 1890',
+    name: ['Deen Leather – Kandy City Centre'],
+    shortName: ['KCC Branch', 'Senanayake Veediya'],
+    code: ['KCC'],
+    address: ['No. 12, Dalada Veediya (KCC Complex), Kandy'],
+    phone: ['+94 81 220 1890'],
   },
-  'store-katugastota': { name: 'Deen Leather – Katugastota Branch', shortName: 'Katugastota' },
-  'store-warehouse': { name: 'Deen Leather Central Warehouse & Depot', shortName: 'Central Warehouse' },
+  'store-katugastota': { name: ['Deen Leather – Katugastota Branch', 'Deen Leather – Katugastota Road'], shortName: ['Katugastota', 'Katugastota Road'] },
+  'store-warehouse': { name: ['Deen Leather Central Warehouse & Depot', 'Deen Leather Mawilmada Warehouse'], shortName: ['Central Warehouse', 'Mawilmada Warehouse'] },
 };
 const upgradeOutlet = (o: Outlet): Outlet => {
   const old = OLD_OUTLET_VALUES[o.id];
   const current = OUTLETS.find((x) => x.id === o.id);
   if (!old || !current) return o;
-  const next = { ...o };
-  for (const k of Object.keys(old) as (keyof Outlet)[]) if (o[k] === old[k]) (next as Record<string, unknown>)[k] = current[k];
+  const next = { ...o, brand: o.brand ?? current.brand };
+  for (const k of Object.keys(old) as (keyof typeof old)[]) if (old[k]!.includes(o[k])) next[k] = current[k];
   return next;
 };
 
@@ -518,16 +520,26 @@ const normalize = (data: StoreData): StoreData => ({
   goodsReceipts: data.goodsReceipts ?? [],
   expenses: data.expenses ?? [],
   papers: data.papers ?? [],
+  moves: data.moves ?? [],
   settings: {
     hideProductNamesOnBill: false,
     tinNumber: '102849501-7000',
     vatNumber: '102849501-7000-V',
     ...data.settings,
+    // The name before there were two shops.
+    businessName: data.settings.businessName === 'Deen Leather' ? 'Leather House' : data.settings.businessName,
   },
 });
 
+/** One shared change, with a record of the stock it moved. */
+const applyEvent = (s: StoreData, e: SyncEvent): StoreData => {
+  const next = reducer(s, e.action as Action);
+  const moves = movesBetween(s.products, next.products, e);
+  return moves.length ? { ...next, moves: [...moves, ...next.moves].slice(0, MAX_MOVES) } : next;
+};
+
 /** Shared data plus this device's changes that are still waiting to be sent. */
-const replay = (base: StoreData, events: SyncEvent[]) => events.reduce((s, e) => reducer(s, e.action as Action), base);
+const replay = (base: StoreData, events: SyncEvent[]) => events.reduce(applyEvent, base);
 
 /** The synced copy on this device. An older version of the app may have saved it, without lists added since. */
 const readBase = () => {
@@ -950,13 +962,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         reset = takeResetRequest();
         let meta = getMeta();
         let base = readBase();
+        // Saved before stock movements were recorded: replay every change once, to have them all.
+        const rebuild = !!base && !getBase<Partial<StoreData>>()?.moves;
         // A reset replaces the shared data; every device, this one included, then joins it afresh.
         if (reset !== undefined) {
           await postSnapshot(reset, meta.epoch ?? 0);
           reset = undefined;
           meta = { ...meta, epoch: null };
         }
-        const joining = meta.epoch == null || !base;
+        const joining = meta.epoch == null || !base || rebuild;
         const request = () => ({ epoch: joining ? null : meta.epoch, cursor: meta.cursor, events: joining ? [] : nextBatch() });
 
         let res: SyncResponse = await postSync(request());
@@ -974,11 +988,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         for (;;) {
           if (res.snapshot !== undefined) {
             base = normalize(res.snapshot as StoreData);
-            setOutbox([]);
+            // After a reset, changes still waiting are for data that is gone.
+            if (!rebuild || res.epoch !== meta.epoch) setOutbox([]);
             changed = true;
           }
           for (const e of res.events) {
-            base = reducer(base!, e.action as Action);
+            base = applyEvent(base!, e);
             confirmed.add(e.id);
             if (e.deviceId !== meta.deviceId) changed = true;
           }
@@ -998,8 +1013,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setStatus({ state: 'synced', pending: outbox.length, joined: true, lastSync, error: undefined });
         if (nextBatch().length) window.setTimeout(run, 500);
         // Nothing is waiting, so the synced copy is complete. The state on screen can still be a moment behind.
-        else if (!outbox.length)
-          void sendDigest(base!, (body) => api('/api/digest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).catch(() => {});
+        else if (!outbox.length) {
+          const post = (path: string) => (body: string) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+          void sendStockView(base!, post(`/api/stock?epoch=${meta.epoch}&cursor=${meta.cursor}`)).catch(() => {});
+          void sendDigest(base!, post('/api/digest')).catch(() => {});
+        }
       } catch (e) {
         // Try the reset again next time, unless the server refused it.
         if (reset !== undefined && !(e instanceof ApiError)) requestReset(reset);

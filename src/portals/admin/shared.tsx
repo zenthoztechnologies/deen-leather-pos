@@ -1,9 +1,9 @@
-import React from 'react';
-import type { Order } from '../../types/pos';
+import { createContext, useContext } from 'react';
+import type { Order, Outlet, Settings } from '../../types/pos';
 import { useStore } from '../../context/StoreContext';
 import { startOfDay } from '../../lib/format';
 import { keepUpload } from '../../lib/auth';
-import { Segmented } from '../../components/ui';
+import { letterheadOf } from '../../lib/documents';
 
 export type Period = 'today' | '7d' | '30d' | 'all';
 export type AdminTab =
@@ -42,20 +42,21 @@ export const periodStart = (p: Period): number => {
 
 export const inPeriod = (o: Order, from: number) => new Date(o.createdAt).getTime() >= from;
 
-/** "all" or a store id. */
-export const StoreSwitch: React.FC<{ value: string; onChange: (v: string) => void }> = ({ value, onChange }) => {
-  const { outlets } = useStore();
-  return (
-    <Segmented
-      size="sm"
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: 'all', label: 'All stores' },
-        ...outlets.filter((o) => !o.isWarehouse).map((o) => ({ value: o.id, label: o.shortName })),
-      ]}
-    />
-  );
+/** The shop chosen at the top of the owner portal: "all" or its id. */
+export const ShopView = createContext('all');
+export const useShopView = () => useContext(ShopView);
+
+/** The name, logo and contact lines for a report: the chosen shop's own, or both shops'. */
+export const reportHead = (store: string, outlets: Outlet[], settings: Settings) => {
+  const shops = outlets.filter((o) => (store === 'all' ? !o.isWarehouse : o.id === store)).map((o) => letterheadOf(o, settings));
+  const line = (h: (typeof shops)[number]) => [h.address, h.phone && `Tel: ${h.phone}`, h.email].filter(Boolean).join(' · ');
+  return shops.length === 1
+    ? { name: shops[0].name, tagline: shops[0].tagline, logos: [shops[0].logo].filter(Boolean), lines: [line(shops[0])] }
+    : { name: settings.businessName, tagline: settings.tagline, logos: shops.map((h) => h.logo).filter(Boolean), lines: shops.map((h) => `${h.name}: ${line(h)}`) };
+};
+export const useReportHead = (store: string) => {
+  const { outlets, settings } = useStore();
+  return reportHead(store, outlets, settings);
 };
 
 /** Downloads the file and saves a copy under Reports in Google Drive (not for blank templates). */

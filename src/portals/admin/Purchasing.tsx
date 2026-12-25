@@ -30,7 +30,7 @@ import {
   suggestedOrderQty,
 } from '../../lib/purchasing';
 import { Badge, Button, cx, EmptyState, Field, IconButton, Modal, PageHeader, Panel, PrintPortal, ProductImage, Segmented, useToast } from '../../components/ui';
-import { adminPage } from './shared';
+import { adminPage, useShopView } from './shared';
 
 type Section = 'reorder' | 'orders' | 'received';
 
@@ -500,7 +500,14 @@ export const Purchasing: React.FC = () => {
   const [confirm, setConfirm] = useState<{ po: PurchaseOrder; action: 'cancel' | 'delete' | 'close' } | null>(null);
 
   // Reorder view state
-  const [outletId, setOutletId] = useState(() => outlets.find((o) => !o.isWarehouse)?.id ?? outlets[0].id);
+  const store = useShopView();
+  const [outletId, setOutletId] = useState(() => (store !== 'all' ? store : (outlets.find((o) => !o.isWarehouse)?.id ?? outlets[0].id)));
+  useEffect(() => {
+    if (store === 'all') return;
+    setOutletId(store);
+    setQtys({});
+    setUnpicked({});
+  }, [store]);
   const [qtys, setQtys] = useState<Record<string, string>>({});
   const [unpicked, setUnpicked] = useState<Record<string, boolean>>({});
 

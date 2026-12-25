@@ -26,9 +26,10 @@ import { useActions, useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { date, dateTime, lkr, lkrCompact, lkrWhole } from '../../lib/format';
 import { Badge, Button, Field, Modal, PageHeader, Panel, PrintPortal, Segmented, useToast } from '../../components/ui';
-import { adminPage, downloadCsv, PERIODS, type Period, periodStart, StoreSwitch } from './shared';
+import { adminPage, downloadCsv, PERIODS, type Period, periodStart, useShopView } from './shared';
 
-export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void }> = ({ store, setStore }) => {
+export const TaxPortal: React.FC = () => {
+  const store = useShopView();
   const { orders, expenses = [], outlets, settings } = useStore();
   const { updateSettings } = useActions();
   const { user } = useAuth();
@@ -118,7 +119,7 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
   };
 
   const pLabel = PERIODS.find((p) => p.value === period)?.label || period;
-  const storeLabel = store === 'all' ? 'All Branches (Consolidated)' : outlets.find((o) => o.id === store)?.name || store;
+  const storeLabel = store === 'all' ? 'All Branches (Consolidated)' : outlets.find((o) => o.id === store)?.shortName || store;
 
   return (
     <div className={adminPage}>
@@ -161,7 +162,6 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
 
       {/* Filters: Period & Store */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <StoreSwitch value={store} onChange={setStore} />
         <Segmented size="sm" value={period} onChange={setPeriod} options={PERIODS} />
       </div>
 
@@ -259,7 +259,7 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
               <div>
                 <div className="text-slate-500">Name of Registered Taxpayer:</div>
                 <div className="font-bold text-slate-900 text-xs">{settings.businessName} (Sole Proprietorship / Partnership)</div>
-                <div className="text-slate-600 mt-0.5">Shops: D. S. Senanayake Veediya & Katugastota Road, Kandy</div>
+                <div className="text-slate-600 mt-0.5">Shops: {outlets.filter((o) => !o.isWarehouse).map((o) => o.shortName).join(' & ')}</div>
               </div>
               <div className="text-right">
                 <div><span className="text-slate-500">Taxpayer Identification (TIN):</span> <strong className="font-mono">{settings.tinNumber || '102849501-7000'}</strong></div>
@@ -410,7 +410,9 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
               <div>
                 <div className="text-slate-500">Taxpayer:</div>
                 <div className="font-bold text-slate-900">{settings.businessName}</div>
-                <div className="text-slate-600">D. S. Senanayake Veediya & Katugastota Road, Kandy, Sri Lanka</div>
+                {outlets.filter((o) => !o.isWarehouse && (store === 'all' || o.id === store)).map((o) => (
+                  <div key={o.id} className="text-slate-600">{o.shortName}: {o.address}</div>
+                ))}
               </div>
               <div className="text-right">
                 <div>TIN: <strong className="font-mono">{settings.tinNumber || '102849501-7000'}</strong></div>

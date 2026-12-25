@@ -4,5 +4,8 @@
   Referrer-Policy: same-origin
   Content-Security-Policy: object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 
+/stock
+  X-Robots-Tag: noindex
+
 /sw.js
   Cache-Control: no-cache
