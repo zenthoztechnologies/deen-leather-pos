@@ -1,0 +1,12 @@
+<resources>
+    <!-- Light status and navigation bars where Android supports dark icons on them. -->
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#B4450E</item>
+        <item name="android:colorAccent">#D95D18</item>
+        <item name="android:statusBarColor">#FAF6F0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#FAF6F0</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>
