@@ -9,6 +9,7 @@ import {
   Plus,
   Receipt,
   Search,
+  Sparkles,
   Tag,
   Truck,
   Users,
@@ -21,6 +22,9 @@ import { unitShort } from '../lib/conversions';
 import { reorderLevelOf } from '../lib/purchasing';
 import { getDevice } from '../lib/device';
 import { Badge, cx, ProductImage } from './ui';
+import { answerFrom, cleanFilters, type AskAnswer } from '../lib/ask';
+import { api } from '../lib/auth';
+import { useAuth } from '../context/AuthContext';
 import { ReceiptModal } from './Receipt';
 
 /** Ctrl+K / Cmd+K toggles the search dialog from anywhere in a portal. */
@@ -44,6 +48,8 @@ interface GlobalSearchProps {
   onSelectCustomer?: (c: Customer) => void;
   onSelectSupplier?: (s: Supplier) => void;
   onSelectOrder?: (o: Order) => void;
+  /** Opens the page for results that have no detail view here. */
+  onOpen?: (page: 'papers' | 'expenses' | 'purchases') => void;
 }
 
 export const GlobalSearch: React.FC<GlobalSearchProps> = ({
@@ -53,8 +59,12 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
   onSelectCustomer,
   onSelectSupplier,
   onSelectOrder,
+  onOpen,
 }) => {
-  const { products, orders, customers, suppliers, settings } = useStore();
+  const store = useStore();
+  const { products, orders, customers, suppliers, settings } = store;
+  const { user } = useAuth();
+  const [asked, setAsked] = useState<{ question: string; busy?: boolean; error?: string; result?: AskAnswer } | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'products' | 'orders' | 'customers' | 'suppliers'>('all');
   const [activeReceipt, setActiveReceipt] = useState<Order | null>(null);
@@ -65,6 +75,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
       setTimeout(() => inputRef.current?.focus(), 50);
     } else {
       setQuery('');
+      setAsked(null);
     }
   }, [open]);
 
@@ -77,6 +88,38 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose, activeReceipt]);
+
+  const question = query.trim();
+  const canAsk = question.length >= 3;
+  const askAi = async () => {
+    if (!canAsk || asked?.busy) return;
+    setAsked({ question, busy: true });
+    // The answer only counts if the question is still the one on screen.
+    const finish = (a: { error?: string; result?: AskAnswer }) => setAsked((now) => (now?.question === question ? { question, ...a } : now));
+    try {
+      const { filters } = await api<{ filters: unknown }>('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }) });
+      const f = cleanFilters(filters);
+      if (user?.role !== 'admin' && (f.show === 'profit' || ['suppliers', 'expenses', 'purchases'].includes(f.about))) return finish({ error: 'Only the owner can see that.' });
+      finish({ result: answerFrom(f, store) });
+    } catch (e) {
+      finish({ error: navigator.onLine ? (e instanceof Error ? e.message : 'The AI did not answer') : 'Asking needs the internet. Normal search still works.' });
+    }
+  };
+  const answer = asked && asked.question === question ? asked : null;
+  const openRow = (about: AskAnswer['about'], id: string) => {
+    if (about === 'bills') {
+      const order = orders.find((o) => o.id === id);
+      if (order) setActiveReceipt(order);
+      return;
+    }
+    if (about === 'products') {
+      const p = products.find((x) => x.id === id);
+      if (p) onSelectProduct?.(p);
+    } else if (about === 'customers') onSelectCustomer?.(customers.find((c) => c.id === id)!);
+    else if (about === 'suppliers') onSelectSupplier?.(suppliers.find((s) => s.id === id)!);
+    else onOpen?.(about);
+    onClose();
+  };
 
   const q = query.trim().toLowerCase();
 
@@ -156,7 +199,8 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search products, bills, customers, suppliers…"
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && void askAi()}
+              placeholder="Search, or ask a question…"
               className="ml-3 h-10 min-w-0 flex-1 bg-transparent text-base font-semibold text-slate-800 placeholder:text-slate-400 focus:outline-none"
             />
             {query && (
@@ -207,6 +251,43 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
 
           {/* Results List */}
           <div className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+            {canAsk && !answer && (
+              <button onClick={askAi} className="flex w-full items-center gap-3 rounded-2xl bg-brand-50 p-3 text-left ring-1 ring-brand-200 transition-colors hover:bg-brand-100">
+                <Sparkles className="size-5 shrink-0 text-brand-600" />
+                <span className="min-w-0 flex-1 truncate text-sm font-semibold text-brand-800">Ask AI: {question}</span>
+                <span className="hidden text-xs text-brand-700 sm:inline">Enter</span>
+              </button>
+            )}
+            {!question && <p className="text-xs text-slate-500">You can also ask, for example: sales at Liberty Rexine this week, brown rexine running low, who owes the most.</p>}
+            {answer && (
+              <div className="rounded-2xl bg-brand-50 p-4 ring-1 ring-brand-200" aria-live="polite">
+                {answer.busy && <p className="text-sm font-medium text-brand-800">Working it out…</p>}
+                {answer.error && <p className="text-sm font-medium text-rose-700">{answer.error}</p>}
+                {answer.result && (
+                  <>
+                    <p className="text-lg font-bold text-slate-900">{answer.result.answer}</p>
+                    <p className="mt-0.5 text-xs text-slate-600">Looked for: {answer.result.understood}</p>
+                    {answer.result.rows.length > 0 && (
+                      <ul className="mt-3 divide-y divide-brand-100 overflow-hidden rounded-xl bg-white">
+                        {answer.result.rows.map((r) => (
+                          <li key={r.id}>
+                            <button onClick={() => openRow(answer.result!.about, r.id)} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-brand-50">
+                              <span className="min-w-0">
+                                <span className="block truncate text-sm font-semibold text-slate-900">{r.title}</span>
+                                <span className="block truncate text-xs text-slate-500">{r.sub}</span>
+                              </span>
+                              <span className="shrink-0 text-xs font-semibold text-slate-800 tabular-nums">{r.right}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {answer.result.found > answer.result.rows.length && <p className="mt-2 text-xs text-slate-600">Showing the first {answer.result.rows.length} of {answer.result.found}.</p>}
+                  </>
+                )}
+              </div>
+            )}
+
             {/* Products Section */}
             {(filter === 'all' || filter === 'products') && matchedProducts.length > 0 && (
               <div>
@@ -402,7 +483,8 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
               </div>
             )}
 
-            {matchedProducts.length === 0 &&
+            {!answer &&
+              matchedProducts.length === 0 &&
               matchedOrders.length === 0 &&
               matchedCustomers.length === 0 &&
               matchedSuppliers.length === 0 && (

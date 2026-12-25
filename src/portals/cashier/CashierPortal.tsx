@@ -31,13 +31,14 @@ const LiveClock: React.FC = () => {
 };
 
 /** Search lives inside the cart provider so picking a customer can attach them to the bill. */
-const CashierSearch: React.FC<{ open: boolean; onClose: () => void; goSell: () => void }> = ({ open, onClose, goSell }) => {
+const CashierSearch: React.FC<{ open: boolean; onClose: () => void; goSell: () => void; goPapers: () => void }> = ({ open, onClose, goSell, goPapers }) => {
   const dispatch = useCartDispatch();
   return (
     <GlobalSearch
       open={open}
       onClose={onClose}
       onSelectProduct={goSell}
+      onOpen={goPapers}
       onSelectCustomer={(c) => {
         dispatch({ type: 'customer', customerId: c.id });
         goSell();
@@ -133,7 +134,7 @@ export default function CashierPortal() {
         )}
       </Shell>
 
-      <CashierSearch open={searchOpen} onClose={() => setSearchOpen(false)} goSell={() => setTab('sell')} />
+      <CashierSearch open={searchOpen} onClose={() => setSearchOpen(false)} goSell={() => setTab('sell')} goPapers={() => setTab('papers')} />
     </CartProvider>
   );
 }

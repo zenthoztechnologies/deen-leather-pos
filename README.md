@@ -58,6 +58,9 @@ recorded as an unpaid sale unless that is switched off. Each one can be saved as
 roll, and have payment slips added to it; the PDF is saved in Drive by itself. The letterhead and the numbers of each shop
 are set under Settings. PDFs are made in the browser (`src/lib/pdf.ts`).
 
+The search also answers questions. Cloudflare Workers AI only turns the question into filters (`worker/ask.ts`); the app looks up
+and adds up its own records (`src/lib/ask.ts`), so nothing but the question leaves the system.
+
 Besides the nightly backup, a complete copy is saved in `Full backups` every Monday and Thursday morning. The newest 3 are
 kept; older ones go to Drive's bin once a newer copy is complete. In each, `start.json` plus the `changes-*.json` files in
 order are all the shop data.

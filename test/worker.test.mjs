@@ -241,6 +241,13 @@ test('invoice and quotation PDFs replace their earlier copy, and tills open slip
   assert.equal((await call(`/api/slips?id=${slip.body.id}`)).status, 401);
 });
 
+test('questions need a sign-in, and a failing AI gives a plain message', async () => {
+  assert.equal((await call('/api/ask', { body: { question: 'sales today' } })).status, 401);
+  assert.equal((await call('/api/ask', { token: till, body: { question: ' ' } })).status, 400);
+  const r = await call('/api/ask', { token: till, body: { question: 'sales today' } });
+  assert.deepEqual([r.status, /normal search/.test(r.body.error)], [502, true]);
+});
+
 test('exported reports are kept under Reports', async () => {
   await call('/api/uploads?to=reports&name=sales.csv', { token: owner, raw: 'a,b' });
   assert.match(inFolder('reports')[0].name, /sales\.csv$/);

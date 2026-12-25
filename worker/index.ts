@@ -1,3 +1,4 @@
+import { ask } from './ask';
 import { changePassword, cleanUp, login, setup, status } from './auth';
 import { addSlip, changeFile, deleteFile, driveSpace, fileBill, filePaper, listFiles, newFolder, openFile, openSlip, uploadFile } from './files';
 import { addPhoto, addUpload, backUp, backUpFull, backUpNow, getPhoto, storageStatus } from './google';
@@ -25,6 +26,8 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return addPhoto(request, env);
     case 'POST /api/uploads':
       return addUpload(request, env);
+    case 'POST /api/ask':
+      return ask(request, env);
     case 'POST /api/bills':
       return fileBill(request, env);
     case 'POST /api/papers':

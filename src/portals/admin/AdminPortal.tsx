@@ -154,6 +154,7 @@ export default function AdminPortal() {
         onSelectProduct={() => go('products')}
         onSelectCustomer={() => go('customers')}
         onSelectSupplier={() => go('suppliers')}
+        onOpen={(page) => go(page === 'papers' ? 'papers' : page === 'expenses' ? 'accounts' : 'purchasing')}
       />
     </>
   );
