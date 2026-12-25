@@ -25,7 +25,8 @@ Open http://localhost:8787. The setup code is the one in `.dev.vars`. While chan
 
 ## Put it online
 
-1. `npx wrangler d1 create deen-leather-pos --location apac`, then add the `database_id` it prints to `wrangler.jsonc`.
+1. The D1 database already exists and its id is in `wrangler.jsonc`. For a new account, run
+   `npx wrangler d1 create deen-leather-pos --location apac` and change `account_id` and `database_id` there.
 2. Set up Google storage (below) and put the bucket name in `GCS_BUCKET` in `wrangler.jsonc`.
 3. Set the secrets: `npx wrangler secret put SETUP_CODE` (a long random text you choose), then the same for
    `GCP_CLIENT_EMAIL` and `GCP_PRIVATE_KEY`.

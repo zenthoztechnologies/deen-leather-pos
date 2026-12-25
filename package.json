@@ -8,7 +8,7 @@
     "dev:api": "wrangler d1 migrations apply DB --local && wrangler dev",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "check": "wrangler types && tsc -p worker && tsc",
+    "check": "wrangler types --env-file .dev.vars.example && tsc -p worker && tsc",
     "test": "node --test \"test/*.test.mjs\"",
     "deploy": "npm run check && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
