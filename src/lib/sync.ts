@@ -85,16 +85,27 @@ export const queueEvent = (action: unknown) => {
   kick();
 };
 
-export const postSync = (body: Record<string, unknown>) =>
-  api<SyncResponse>('/api/sync', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ deviceId: getMeta().deviceId, ...body }),
+/** The server could not be reached. Kept apart from other errors, so a fault in the app never shows as "Offline". */
+export class NoConnection extends Error {}
+const reach = <T>(request: Promise<T>) =>
+  request.catch((e: unknown) => {
+    // fetch() rejects with a TypeError when there is no connection.
+    if (e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError')) throw new NoConnection('No internet connection');
+    throw e;
   });
+
+export const postSync = (body: Record<string, unknown>) =>
+  reach(
+    api<SyncResponse>('/api/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: getMeta().deviceId, ...body }),
+    })
+  );
 
 /** Owner only: makes this data everyone's starting point, replacing the given epoch (0 = the first time). */
 export const postSnapshot = (data: unknown, after: number) =>
-  api('/api/snapshot?after=' + after, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  reach(api('/api/snapshot?after=' + after, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }));
 
 const MAX_BATCH = 100;
 const MAX_BATCH_CHARS = 500_000;

@@ -37,6 +37,7 @@ import {
   joined,
   nextBatch,
   postSnapshot,
+  NoConnection,
   postSync,
   queueEvent,
   requestReset,
@@ -528,10 +529,16 @@ const normalize = (data: StoreData): StoreData => ({
 /** Shared data plus this device's changes that are still waiting to be sent. */
 const replay = (base: StoreData, events: SyncEvent[]) => events.reduce((s, e) => reducer(s, e.action as Action), base);
 
+/** The synced copy on this device. An older version of the app may have saved it, without lists added since. */
+const readBase = () => {
+  const base = getBase<StoreData>();
+  return base && normalize(base);
+};
+
 const load = (): StoreData => {
   try {
-    const base = joined() ? getBase<StoreData>() : null;
-    if (base) return normalize(replay(normalize(base), getOutbox()));
+    const base = joined() ? readBase() : null;
+    if (base) return normalize(replay(base, getOutbox()));
     localStorage.removeItem('zenstride.store');
     localStorage.removeItem('zenglow.store.v2');
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -942,7 +949,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         reset = takeResetRequest();
         let meta = getMeta();
-        let base = getBase<StoreData>();
+        let base = readBase();
         // A reset replaces the shared data; every device, this one included, then joins it afresh.
         if (reset !== undefined) {
           await postSnapshot(reset, meta.epoch ?? 0);
@@ -997,8 +1004,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // Try the reset again next time, unless the server refused it.
         if (reset !== undefined && !(e instanceof ApiError)) requestReset(reset);
         reset = undefined;
-        // fetch() rejecting means no connection to the server; anything else is a real error.
-        const unreachable = !navigator.onLine || e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
+        const unreachable = !navigator.onLine || e instanceof NoConnection;
         setStatus({
           state: unreachable ? 'offline' : 'error',
           pending: getOutbox().length,
