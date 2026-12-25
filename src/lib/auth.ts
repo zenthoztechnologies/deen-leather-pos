@@ -222,6 +222,7 @@ export const passwordProblem = (password: string) => (password.length < 10 ? 'Us
 export interface StorageStatus {
   connected: boolean;
   lastBackup: number | null;
+  lastFullBackup: number | null;
   error: string | null;
 }
 export const storageStatus = () => api<StorageStatus>('/api/storage');

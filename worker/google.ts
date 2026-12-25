@@ -11,6 +11,8 @@ import { eventsJson, readEvents, readSnapshot } from './sync';
 const MAX_UPLOAD_BYTES = 1_000_000;
 /** 500 changes per file; the rest continues the next night. Stays inside the free plan's 50 requests per run. */
 const MAX_BACKUP_PAGES = 6;
+/** Complete copies to keep. The oldest goes only after a newer one is finished. */
+const KEEP_FULL = 3;
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const FOLDER = 'application/vnd.google-apps.folder';
 
@@ -67,10 +69,14 @@ const folder = async (env: Env, label: string, name: string, parent?: string): P
   folderIds.set(label, id);
   return id;
 };
-const SUBFOLDERS = { photos: 'Product photos', uploads: 'Uploads', backups: 'Backups' };
+const SUBFOLDERS = { photos: 'Product photos', uploads: 'Uploads', backups: 'Backups', full: 'Full backups' };
+const subfolder = async (env: Env, to: keyof typeof SUBFOLDERS) =>
+  folderIds.get(to) ?? (await folder(env, to, SUBFOLDERS[to], await folder(env, 'root', 'Leather House POS')));
 
-const upload = async (env: Env, to: keyof typeof SUBFOLDERS, name: string, type: string, body: string | Uint8Array) => {
-  const parent = folderIds.get(to) ?? (await folder(env, to, SUBFOLDERS[to], await folder(env, 'root', 'Leather House POS')));
+const upload = async (env: Env, to: keyof typeof SUBFOLDERS, name: string, type: string, body: string | Uint8Array) =>
+  uploadInto(env, await subfolder(env, to), name, type, body);
+
+const uploadInto = async (env: Env, parent: string, name: string, type: string, body: string | Uint8Array) => {
   // Google's two-step upload: the simple kinds stop at 5 MB, which a backup can pass.
   const start = await drive(env, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
     method: 'POST',
@@ -168,10 +174,86 @@ export const backUp = async (env: Env) => {
   }
 };
 
+interface FullState {
+  folder_id: string | null;
+  epoch: number;
+  seq: number;
+  done_at: number | null;
+  error: string | null;
+}
+const readFull = (env: Env) => env.DB.prepare('SELECT * FROM full_backup').first<FullState>();
+
+/** Marks the folder as a finished copy, then moves all but the newest copies to Drive's bin. */
+const finishFull = async (env: Env, folderId: string) => {
+  const patch = (id: string, body: object) => drive(env, `${FILES}/${id}?fields=id`, { method: 'PATCH', headers: JSON_TYPE, body: JSON.stringify(body) });
+  await patch(folderId, { appProperties: { pos: 'fullset' } });
+  const q = "trashed = false and appProperties has { key='pos' and value='fullset' }";
+  const res = await drive(env, `${FILES}?${new URLSearchParams({ q, orderBy: 'createdTime desc', pageSize: '10', fields: 'files(id)' })}`);
+  const { files } = await res.json<{ files: { id: string }[] }>();
+  for (const old of files.slice(KEEP_FULL)) await patch(old.id, { trashed: true });
+};
+
+/**
+ * Twice a week: a complete copy of the shop data in its own dated folder. It runs every few minutes
+ * during the night, each run adding a part, so it can grow past what one run is allowed to do.
+ */
+export const backUpFull = async (env: Env) => {
+  if (!connected(env)) return;
+  try {
+    const { epoch } = (await readState(env)) ?? { epoch: 0 };
+    const state = await readFull(env);
+    if (!epoch || !state) return;
+    let { folder_id: id, seq } = state;
+    // Already done tonight.
+    if (!id && state.done_at && Date.now() - state.done_at < 24 * 3600_000) return;
+    // The owner reset the data halfway: this copy is of no use any more.
+    if (id && state.epoch !== epoch) {
+      await drive(env, `${FILES}/${id}?fields=id`, { method: 'PATCH', headers: JSON_TYPE, body: '{"trashed":true}' });
+      id = null;
+    }
+    if (!id) {
+      // Named by the date in Sri Lanka.
+      const name = `Full backup ${new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10)}`;
+      const made = await drive(env, `${FILES}?fields=id`, {
+        method: 'POST',
+        headers: JSON_TYPE,
+        body: JSON.stringify({ name, mimeType: FOLDER, appProperties: { pos: 'unfinished' }, parents: [await subfolder(env, 'full')] }),
+      });
+      id = (await made.json<{ id: string }>()).id;
+      await uploadInto(env, id, 'start.json', 'application/json', await readSnapshot(env, epoch));
+      seq = 0;
+      await env.DB.prepare('UPDATE full_backup SET folder_id = ?, epoch = ?, seq = 0').bind(id, epoch).run();
+    }
+    for (let page = 0; page < MAX_BACKUP_PAGES; page++) {
+      const rows = await readEvents(env, epoch, seq);
+      if (!rows.length) {
+        await finishFull(env, id);
+        await env.DB.prepare('UPDATE full_backup SET folder_id = NULL, done_at = ?, error = NULL').bind(Date.now()).run();
+        return;
+      }
+      await uploadInto(env, id, `changes-${String(rows[0].seq).padStart(10, '0')}.json`, 'application/json', eventsJson(rows));
+      seq = rows[rows.length - 1].seq;
+      await env.DB.prepare('UPDATE full_backup SET seq = ?').bind(seq).run();
+    }
+  } catch (e) {
+    // A folder someone deleted in Drive cannot be continued; the next run starts a new one.
+    const gone = e instanceof HttpError && e.status === 404;
+    if (gone) folderIds.clear();
+    const message = e instanceof Error ? e.message : 'Backup failed';
+    await env.DB.prepare('UPDATE full_backup SET error = ?1, folder_id = CASE WHEN ?2 THEN NULL ELSE folder_id END').bind(message, gone ? 1 : 0).run();
+    throw e;
+  }
+};
+
 export const storageStatus = async (request: Request, env: Env) => {
   await requireUser(request, env);
-  const s = await readState(env);
-  return json({ connected: connected(env), lastBackup: s?.backup_at ?? null, error: s?.backup_error ?? null });
+  const [s, full] = await Promise.all([readState(env), readFull(env)]);
+  return json({
+    connected: connected(env),
+    lastBackup: s?.backup_at ?? null,
+    lastFullBackup: full?.done_at ?? null,
+    error: s?.backup_error ?? full?.error ?? null,
+  });
 };
 
 export const backUpNow = async (request: Request, env: Env) => {

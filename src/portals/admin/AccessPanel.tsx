@@ -119,6 +119,11 @@ export const StoragePanel: React.FC = () => {
           <Badge tone={!s ? 'neutral' : s.connected ? 'good' : 'warn'}>{!s ? 'Checking' : s.connected ? 'Connected' : 'Not connected'}</Badge>
           {s?.connected && <span className="text-xs text-slate-500">{s.lastBackup ? `Last backup ${dateTime(new Date(s.lastBackup).toISOString())}` : 'No backup yet'}</span>}
         </div>
+        {s?.connected && (
+          <p className="text-xs text-slate-500">
+            Full backup every Monday and Thursday, newest 3 kept. {s.lastFullBackup ? `Last one ${dateTime(new Date(s.lastFullBackup).toISOString())}` : 'None yet'}
+          </p>
+        )}
         {s?.error && <p className="text-sm text-rose-600">Last backup failed: {s.error}</p>}
         {s?.connected && (
           <Button size="sm" icon={CloudUpload} onClick={run} disabled={busy}>

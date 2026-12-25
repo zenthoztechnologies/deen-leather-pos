@@ -34,9 +34,17 @@ const google = async (request) => {
       ? new MfResponse('', { headers: { Location: `https://www.googleapis.com/upload/drive/v3/files?upload_id=${id}` } })
       : MfResponse.json({ id });
   }
+  if (request.method === 'PATCH') {
+    const body = await request.json();
+    const f = files.get(url.pathname.split('/').pop());
+    if (body.trashed) f.trashed = true;
+    if (body.appProperties) f.label = body.appProperties.pos;
+    return MfResponse.json({});
+  }
   if (url.pathname === '/drive/v3/files') {
     const label = /value='(\w+)'/.exec(url.searchParams.get('q'))[1];
-    return MfResponse.json({ files: [...files].filter(([, f]) => f.label === label).map(([id]) => ({ id })) });
+    const found = [...files].filter(([, f]) => f.label === label && !f.trashed).map(([id]) => ({ id }));
+    return MfResponse.json({ files: url.searchParams.get('orderBy') === 'createdTime desc' ? found.reverse() : found });
   }
   const file = files.get(url.pathname.split('/').pop());
   return file ? new MfResponse(file.data, { headers: { 'Content-Type': file.type } }) : new MfResponse('missing', { status: 404 });
@@ -198,6 +206,39 @@ test('after a reset, a device with old changes joins the new data instead', asyn
   assert.equal((await call('/api/snapshot?after=1', { token: owner, body: { fresh: true } })).status, 200);
   const r = (await call('/api/sync', { token: till, body: { epoch: 1, cursor: 2, events: [event('old', { type: 'addOrder' })] } })).body;
   assert.deepEqual([r.epoch, r.snapshot, r.events], [2, { fresh: true }, []]);
+});
+
+test('full backups are complete copies, and only the newest three are kept', async () => {
+  const run = async () => (await mf.getWorker()).scheduled({ cron: '*/5 20-22 * * SUN,WED' });
+  const sets = () => inFolder('full').filter((f) => !f.trashed);
+  const nextWeek = () => db.prepare('UPDATE full_backup SET done_at = 1').run();
+  await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3200)
+    INSERT INTO events (id, epoch, device_id, username, at, action) SELECT 'bulk' || i, 2, 'd', 'owner', '2026', '{}' FROM n`).run();
+
+  // Too much for one run: unfinished first, complete after the second, and not repeated the same night.
+  await run();
+  assert.equal(sets()[0].label, 'unfinished');
+  await run();
+  await run();
+  assert.equal(sets().length, 1);
+  assert.equal(sets()[0].label, 'fullset');
+  const parts = [...files.values()].filter((f) => f.parent === sets()[0].id);
+  assert.deepEqual(JSON.parse(parts.find((f) => f.name === 'start.json').data), { fresh: true });
+  const ids = parts.filter((f) => f.name.startsWith('changes-')).flatMap((f) => JSON.parse(f.data).map((e) => e.id));
+  assert.equal(ids.length, 3200);
+  assert.equal(new Set(ids).size, 3200);
+  assert.ok((await call('/api/storage', { token: owner })).body.lastFullBackup);
+
+  const first = sets()[0].id;
+  for (let i = 0; i < 2; i++) { await nextWeek(); await run(); await run(); }
+  assert.equal(sets().length, 3);
+  // The fourth: nothing is removed until it is complete, then only the oldest goes.
+  await nextWeek();
+  await run();
+  assert.equal(sets().length, 4);
+  await run();
+  assert.equal(sets().length, 3);
+  assert.equal(files.get(first).trashed, true);
 });
 
 test('a new shop password signs that shop out everywhere and leaves the others alone', async () => {

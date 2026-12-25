@@ -1,5 +1,5 @@
 import { changePassword, cleanUp, login, setup, status } from './auth';
-import { addPhoto, addUpload, backUp, backUpNow, getPhoto, storageStatus } from './google';
+import { addPhoto, addUpload, backUp, backUpFull, backUpNow, getPhoto, storageStatus } from './google';
 import { HttpError, json } from './http';
 import { putSnapshot, sync } from './sync';
 
@@ -33,6 +33,9 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   }
 };
 
+/** The first cron in wrangler.jsonc; the other one is for the full backups. */
+const NIGHTLY = '30 19 * * *';
+
 export default {
   async fetch(request, env) {
     try {
@@ -45,7 +48,8 @@ export default {
     }
   },
 
-  async scheduled(_controller, env) {
+  async scheduled(controller, env) {
+    if (controller.cron !== NIGHTLY) return backUpFull(env);
     await cleanUp(env);
     await backUp(env);
   },

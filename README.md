@@ -48,6 +48,10 @@ Free (15 GB, shared with the account's Gmail) and needs no card. Use the shop's 
 5. In Cloudflare, Workers & Pages > deen-leather-pos > Settings > Variables and Secrets, add as type **Secret**:
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
 
+Besides the nightly backup, a complete copy is saved in `Full backups` every Monday and Thursday morning. The newest 3 are
+kept; older ones go to Drive's bin once a newer copy is complete. In each, `start.json` plus the `changes-*.json` files in
+order are all the shop data.
+
 Files go to **Leather House POS** in that Drive. The folders can be renamed or moved. In `Backups`, `set-N-start.json` is the
 starting data and the `set-N-changes-*.json` files are every change after it, in order. D1 can also be put back to any moment of the last 7 days with `npx wrangler d1 time-travel`.
 
