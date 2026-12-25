@@ -20,6 +20,7 @@ import type {
   PurchaseOrder,
   PurchaseOrderStatus,
 } from '../types/pos';
+import { sendDigest } from '../lib/digest';
 import { queueBill, saveBills } from '../lib/bills';
 import { nextSeq, numberFormat, ruleOf, unusedNumber, usedNumbers } from '../lib/numbering';
 import { createSeed, invoiceDate, OUTLETS, productPhoto, PRODUCTS, RETIRED_PRODUCT_IDS, STORE_VERSION } from '../data/seed';
@@ -27,7 +28,7 @@ import { cartTotals, summarizeShift } from '../lib/totals';
 import type { ConversionSettings } from '../lib/conversions';
 import { weightedCost } from '../lib/purchasing';
 import { useAuth } from './AuthContext';
-import { ApiError, currentUser, onSession } from '../lib/auth';
+import { api, ApiError, currentUser, onSession } from '../lib/auth';
 import {
   getBase,
   getMeta,
@@ -1036,6 +1037,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setMeta({ lastSync });
         setStatus({ state: 'synced', pending: outbox.length, joined: true, lastSync, error: undefined });
         if (nextBatch().length) window.setTimeout(run, 500);
+        // Nothing is waiting, so the synced copy is complete. The state on screen can still be a moment behind.
+        else if (!outbox.length)
+          void sendDigest(base!, (body) => api('/api/digest', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })).catch(() => {});
       } catch (e) {
         // Try the reset again next time, unless the server refused it.
         if (reset !== undefined && !(e instanceof ApiError)) requestReset(reset);

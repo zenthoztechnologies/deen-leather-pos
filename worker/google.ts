@@ -21,7 +21,7 @@ export const connected = (env: Env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLI
 /** Access tokens last an hour and belong to the shop's account, not to a request, so they are reused. */
 let cached: { token: string; until: number } | undefined;
 
-const accessToken = async (env: Env) => {
+export const accessToken = async (env: Env) => {
   if (cached && cached.until > Date.now()) return cached.token;
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',

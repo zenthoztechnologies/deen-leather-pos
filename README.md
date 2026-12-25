@@ -43,7 +43,7 @@ Free (15 GB, shared with the account's Gmail) and needs no card. Use the shop's 
    connection stops after 7 days.
 3. Clients > Create client > **Web application**, with the redirect address `https://developers.google.com/oauthplayground`.
 4. In developers.google.com/oauthplayground, open the settings, tick **Use your own OAuth credentials** and paste the client ID and
-   secret. As scope type `https://www.googleapis.com/auth/drive.file` (only files this app makes), then **Authorize APIs**, sign
+   secret. As scope type `https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send` (only files this app makes, and sending email), then **Authorize APIs**, sign
    in, and **Exchange authorization code for tokens**.
 5. In Cloudflare, Workers & Pages > deen-leather-pos > Settings > Variables and Secrets, add as type **Secret**:
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
@@ -57,6 +57,10 @@ app only reaches what it made.
 recorded as an unpaid sale unless that is switched off. Each one can be saved as an A4 PDF, printed on A4 or on the receipt
 roll, and have payment slips added to it; the PDF is saved in Drive by itself. The letterhead and the numbers of each shop
 are set under Settings. PDFs are made in the browser (`src/lib/pdf.ts`).
+
+The server emails the owner through the shop's Gmail (`worker/email.ts`): the monthly report on the 1st and stock alerts, both at
+8:00 am. Turn them on or off, change the address and send a test under Settings. This needs the Gmail API enabled in Google Cloud and a
+`GOOGLE_REFRESH_TOKEN` made with both scopes, `drive.file` and `gmail.send`.
 
 The search also answers questions. Cloudflare Workers AI only turns the question into filters (`worker/ask.ts`); the app looks up
 and adds up its own records (`src/lib/ask.ts`), so nothing but the question leaves the system.

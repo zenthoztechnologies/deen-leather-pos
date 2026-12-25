@@ -19,7 +19,8 @@
   "placement": { "mode": "smart" },
   // Nightly backup to Google Drive: 19:30 UTC is 1:00 am in Sri Lanka. Full backup: Monday and Thursday
   // between 1:30 and 4:25 am there, a part every 5 minutes until it is complete.
-  "triggers": { "crons": ["30 19 * * *", "*/5 20-22 * * SUN,WED"] },
+  // 2:30 UTC is 8:00 am there: the monthly report on the 1st, and stock alerts.
+  "triggers": { "crons": ["30 19 * * *", "*/5 20-22 * * SUN,WED", "30 2 * * *"] },
   // Secrets (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN) are set in the Cloudflare dashboard or with
   // "wrangler secret put"; locally they come from .dev.vars.
   "observability": { "enabled": true, "traces": { "enabled": true } }

@@ -1,4 +1,5 @@
 import { ask } from './ask';
+import { emailSettings, morningEmails, putDigest, saveEmailSettings, sendTestEmail } from './email';
 import { changePassword, cleanUp, login, setup, status } from './auth';
 import { addSlip, changeFile, deleteFile, driveSpace, fileBill, filePaper, listFiles, newFolder, openFile, openSlip, uploadFile } from './files';
 import { addPhoto, addUpload, backUp, backUpFull, backUpNow, getPhoto, storageStatus } from './google';
@@ -50,6 +51,14 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return changeFile(request, env);
     case 'POST /api/drive/delete':
       return deleteFile(request, env);
+    case 'POST /api/digest':
+      return putDigest(request, env);
+    case 'GET /api/email':
+      return emailSettings(request, env);
+    case 'POST /api/email':
+      return saveEmailSettings(request, env);
+    case 'POST /api/email/test':
+      return sendTestEmail(request, env);
     case 'GET /api/storage':
       return storageStatus(request, env);
     case 'POST /api/backup':
@@ -59,8 +68,9 @@ const route = async (request: Request, env: Env): Promise<Response> => {
   }
 };
 
-/** The first cron in wrangler.jsonc; the other one is for the full backups. */
+/** Crons in wrangler.jsonc; the remaining one is for the full backups. */
 const NIGHTLY = '30 19 * * *';
+const MORNING = '30 2 * * *';
 
 export default {
   async fetch(request, env) {
@@ -75,6 +85,7 @@ export default {
   },
 
   async scheduled(controller, env) {
+    if (controller.cron === MORNING) return morningEmails(env, controller.scheduledTime);
     if (controller.cron !== NIGHTLY) return backUpFull(env);
     await cleanUp(env);
     await backUp(env);

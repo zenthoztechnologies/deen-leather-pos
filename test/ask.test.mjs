@@ -27,7 +27,7 @@ const ask = (raw) => answerFrom(cleanFilters(raw), data);
 const ids = (raw) => ask(raw).rows.map((r) => r.id);
 
 test('sales are added up for the right shop and days, without cancelled bills', () => {
-  assert.match(ask({ about: 'bills', show: 'total', from: '2026-12-24', to: '2026-12-24' }).answer, /^LKR 7,800\.00 in sales, from 2 bills$/);
+  assert.match(ask({ about: 'bills', show: 'total', from: '2026-12-24', to: '2026-12-24' }).answer, /^LKR 7,800\.00 in sales, from 2 bills \(includes LKR 6,000\.00 not paid yet\)$/);
   assert.match(ask({ about: 'bills', show: 'total', shop: 'liberty' }).answer, /^LKR 6,900\.00/);
   assert.match(ask({ about: 'bills', show: 'profit', shop: 'deen' }).answer, /^LKR 800\.00 profit/);
   assert.deepEqual(ids({ about: 'bills', status: 'unpaid' }), ['B2']);

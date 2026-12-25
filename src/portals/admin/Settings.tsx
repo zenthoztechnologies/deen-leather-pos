@@ -6,6 +6,7 @@ import { Badge, Button, Field, Modal, PageHeader, Panel, Segmented, Toggle, useT
 import { AppearancePanel, PrinterPanel, ShortcutsPanel, SyncPanel } from '../../components/DeviceSettings';
 import { adminPage } from './shared';
 import { LetterheadPanel, NumbersPanel } from './PaperSettings';
+import { EmailPanel } from './EmailPanel';
 import { AccessPanel, StoragePanel } from './AccessPanel';
 import { DEFAULT_CONVERSION_SETTINGS, convertToBaseUnit, type ConversionSettings } from '../../lib/conversions';
 import { lkr } from '../../lib/format';
@@ -362,6 +363,7 @@ export const Settings: React.FC = () => {
           <AccessPanel />
           <SyncPanel />
           <StoragePanel />
+          <EmailPanel />
           <AppearancePanel />
           <ShortcutsPanel />
         </div>

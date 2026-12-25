@@ -5,7 +5,10 @@ import { Response } from 'miniflare';
 /** Drive files by id: { name, type, parent, props, data, trashed, modified }. */
 export const files = new Map();
 /** "down": Drive is failing. "ended": the refresh token no longer works. */
-export const google = { down: false, ended: false };
+export const google = { down: false, ended: false, mail: 'ok' };
+/** Emails sent, newest last: { to, subject, html }. */
+export const mails = [];
+const decode = (s, how = 'base64') => Buffer.from(s, how).toString('utf8');
 
 const FOLDER = 'application/vnd.google-apps.folder';
 let count = 0;
@@ -37,6 +40,13 @@ export const answer = async (request) => {
     const f = Object.fromEntries(new URLSearchParams(await request.text()));
     assert.deepEqual(f, { grant_type: 'refresh_token', client_id: 'id', client_secret: 'secret', refresh_token: 'refresh' });
     return google.ended ? Response.json({ error: 'invalid_grant' }, { status: 400 }) : Response.json({ access_token: 'google-token', expires_in: 3600 });
+  }
+  if (url.hostname === 'gmail.googleapis.com') {
+    assert.equal(request.headers.get('Authorization'), 'Bearer google-token');
+    if (google.mail !== 'ok') return Response.json({ error: { details: [{ reason: google.mail }] } }, { status: 403 });
+    const [head, body] = decode((await request.json()).raw, 'base64url').split('\r\n\r\n');
+    mails.push({ to: /^To: (.+)$/m.exec(head)[1].trim(), subject: decode(/=\?UTF-8\?B\?(.+)\?=/.exec(head)[1]), html: decode(body) });
+    return Response.json({ id: 'mail' });
   }
   assert.equal(url.hostname, 'www.googleapis.com');
   assert.equal(request.headers.get('Authorization'), 'Bearer google-token');

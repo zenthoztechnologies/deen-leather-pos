@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
-import { answer, files, google, inFolder } from './fake-google.mjs';
+import { answer, files, google, inFolder, mails } from './fake-google.mjs';
 
 let mf, db, out;
 const key = (c) => c.repeat(64);
@@ -246,6 +246,56 @@ test('questions need a sign-in, and a failing AI gives a plain message', async (
   assert.equal((await call('/api/ask', { token: till, body: { question: ' ' } })).status, 400);
   const r = await call('/api/ask', { token: till, body: { question: 'sales today' } });
   assert.deepEqual([r.status, /normal search/.test(r.body.error)], [502, true]);
+});
+
+test('owner emails: test, monthly report once, stock alerts only for new items', async () => {
+  const low = (...names) => names.map((name) => ({ key: name, name, shop: 'Deen Leather', left: '2 meter' }));
+  const month = { shops: [{ name: 'Deen Leather', bills: 2, sales: 1000, profit: 400, expenses: 100, unpaid: 0 }, { name: 'Liberty Rexine', bills: 1, sales: 500, profit: 200, expenses: 0, unpaid: 500 }], top: [{ name: 'Rexine <b>', amount: 900 }] };
+  const digest = (...names) => call('/api/digest', { token: till, body: { months: { '2026-12': month }, low: low(...names), lowCount: names.length } });
+  const morning = async (day) => (await mf.getWorker()).scheduled({ cron: '30 2 * * *', scheduledTime: new Date(`${day}T02:30:00Z`) });
+
+  assert.equal((await call('/api/digest', { body: {} })).status, 401);
+  assert.equal((await call('/api/digest', { token: till, body: { months: { x: month }, low: [], lowCount: 0 } })).status, 400);
+  assert.equal((await digest('Foam')).status, 200);
+
+  assert.equal((await call('/api/email', { token: till })).status, 403);
+  assert.equal((await call('/api/email/test', { token: till, method: 'POST' })).status, 403);
+  const save = (address) => call('/api/email', { token: owner, body: { address, monthly: true, stock: true } });
+  for (const bad of ['no', 'a@b.lk, c@d.lk', 'a@b.lk\r\nBcc: c@d.lk']) assert.equal((await save(bad)).status, 400);
+  assert.equal((await save('owner@example.com')).body.address, 'owner@example.com');
+
+  google.mail = 'ACCESS_TOKEN_SCOPE_INSUFFICIENT';
+  const refused = await call('/api/email/test', { token: owner, method: 'POST' });
+  assert.deepEqual([refused.status, /new refresh token/.test(refused.body.error)], [502, true]);
+  google.mail = 'SERVICE_DISABLED';
+  assert.match((await call('/api/email/test', { token: owner, method: 'POST' })).body.error, /not enabled/);
+  google.mail = 'ok';
+  assert.equal((await call('/api/email/test', { token: owner, method: 'POST' })).status, 200);
+  assert.equal(mails.at(-1).to, 'owner@example.com');
+  assert.match(mails.at(-1).html, /Rexine &lt;b&gt;/);
+
+  mails.length = 0;
+  await morning('2026-12-31');
+  assert.deepEqual(mails.map((m) => m.subject), ['Leather House stock: 1 more product is running low']);
+  await morning('2027-01-01');
+  assert.equal(mails[1].subject, 'Leather House report, December 2026');
+  assert.match(mails[1].html, /LKR 1,500/);
+  await morning('2027-01-02');
+  assert.equal(mails.length, 2);
+
+  await digest('Foam', 'Glue');
+  google.mail = 'down';
+  await morning('2027-01-03');
+  google.mail = 'ok';
+  assert.equal(mails.length, 2);
+  await morning('2027-01-04');
+  assert.match(mails[2].html, /Glue \(new\)/);
+  assert.equal(mails.length, 3);
+
+  await call('/api/email', { token: owner, body: { address: 'owner@example.com', monthly: false, stock: false } });
+  await digest('Foam', 'Glue', 'Tape');
+  await morning('2027-02-01');
+  assert.equal(mails.length, 3);
 });
 
 test('exported reports are kept under Reports', async () => {

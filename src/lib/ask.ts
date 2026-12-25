@@ -114,6 +114,8 @@ export const answerFrom = (f: AskFilters, data: StoreData): AskAnswer => {
   }
   let hits: Hit[] = [];
   let valueWord = 'in total';
+  /** Part of the bills that is still to be paid; other pages may leave it out. */
+  let unpaid = 0;
 
   if (f.about === 'products') {
     const places = data.outlets.filter((o) => (shopId ? o.id === shopId : true));
@@ -150,6 +152,7 @@ export const answerFrom = (f: AskFilters, data: StoreData): AskAnswer => {
         (f.method === 'any' || o.method === f.method || (o.method === 'split' && ({ cash: o.paid.cash, card: o.paid.card, bank_transfer: o.paid.bankTransfer, cheque: o.paid.cheque }[f.method] ?? 0) > 0)) &&
         (f.show === 'top_products' || has(o.invoiceNo, o.customerName, o.customerPhone, o.cashierName, o.note, ...o.lines.map((l) => `${l.name} ${l.colour ?? ''}`)))
     );
+    if (f.status === 'any' && f.show !== 'top_products') unpaid = round2(bills.filter((o) => o.status === 'pending').reduce((s, o) => s + o.total, 0));
     if (f.show === 'top_products') {
       const sold = new Map<string, Hit & { qty: number; unit: string }>();
       for (const o of bills)
@@ -215,7 +218,7 @@ export const answerFrom = (f: AskFilters, data: StoreData): AskAnswer => {
   hits.sort((a, b) => (byAmount === 'highest' ? b.value - a.value : byAmount === 'lowest' ? a.value - b.value : byAmount === 'oldest' ? a.at.localeCompare(b.at) : b.at.localeCompare(a.at)));
 
   const plain = f.show === 'list' && (f.about === 'products' || total === 0);
-  const answer = !found
+  const main = !found
     ? 'Nothing matches.'
     : f.show === 'count' || plain
       ? `${found.toLocaleString('en-LK')} ${noun}`
@@ -224,6 +227,8 @@ export const answerFrom = (f: AskFilters, data: StoreData): AskAnswer => {
         : f.show === 'top_products'
           ? `${hits[0].title} ${byAmount === 'lowest' ? 'sold least' : 'sold most'}, ${hits[0].right}`
           : `${money(total)} ${valueWord}, from ${found.toLocaleString('en-LK')} ${noun}`;
+
+  const answer = unpaid > 0 ? `${main} (includes ${money(unpaid)} not paid yet)` : main;
 
   const time = f.from && f.to ? (f.from === f.to ? dayLabel(f.from) : `${dayLabel(f.from)} to ${dayLabel(f.to)}`) : f.from ? `since ${dayLabel(f.from)}` : f.to ? `up to ${dayLabel(f.to)}` : '';
   const understood = [
