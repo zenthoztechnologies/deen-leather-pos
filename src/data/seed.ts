@@ -222,8 +222,6 @@ export const createSeed = (): StoreData => {
     pointsPer100: 1,
     conversions: DEFAULT_CONVERSION_SETTINGS,
     hideProductNamesOnBill: false,
-    superOwnerPin: '9999',
-    taxReportingPercentage: 50,
     tinNumber: '102849501-7000',
     vatNumber: '102849501-7000-V',
   };

@@ -2,7 +2,6 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
-  Banknote,
   Building2,
   Calculator,
   CheckCircle2,
@@ -12,25 +11,21 @@ import {
   FileCheck2,
   FileSpreadsheet,
   HelpCircle,
-  KeyRound,
   Landmark,
-  Lock,
   Percent,
   Printer,
   Receipt,
   Scale,
   ShieldAlert,
-  ShieldCheck,
   Sliders,
   TrendingDown,
   TrendingUp,
-  Unlock,
   Wallet,
 } from 'lucide-react';
 import { useActions, useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { date, dateTime, lkr, lkrCompact, lkrWhole } from '../../lib/format';
-import { Badge, Button, cx, Field, Modal, PageHeader, Panel, PrintPortal, Segmented, useToast } from '../../components/ui';
+import { Badge, Button, Field, Modal, PageHeader, Panel, PrintPortal, Segmented, useToast } from '../../components/ui';
 import { adminPage, downloadCsv, PERIODS, type Period, periodStart, StoreSwitch } from './shared';
 
 export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void }> = ({ store, setStore }) => {
@@ -40,13 +35,6 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
   const toast = useToast();
 
   const [period, setPeriod] = useState<Period>('30d');
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState(false);
-  const [isSuperOwnerUnlocked, setIsSuperOwnerUnlocked] = useState(false);
-
-  // Active declared percentage (can be toggled in real-time)
-  const [declaredPct, setDeclaredPct] = useState<number>(settings.taxReportingPercentage ?? 50);
   const [tinInput, setTinInput] = useState(settings.tinNumber ?? '102849501-7000');
   const [vatInput, setVatInput] = useState(settings.vatNumber ?? '102849501-7000-V');
   const [tinModalOpen, setTinModalOpen] = useState(false);
@@ -56,7 +44,7 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
   const fromTime = periodStart(period);
   const filteredOrders = useMemo(() => {
     return orders.filter((o) => {
-      if (o.status === 'cancelled' || o.status === 'pending') return false;
+      if (o.status === 'cancelled') return false;
       const orderTime = new Date(o.createdAt).getTime();
       const matchPeriod = orderTime >= fromTime;
       const matchStore = store === 'all' || o.outletId === store;
@@ -74,64 +62,25 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
     });
   }, [expenses, fromTime, store]);
 
-  // 100% Real Actual Figures
-  const realGrossRevenue = useMemo(() => filteredOrders.reduce((sum, o) => sum + o.total - o.tax, 0), [filteredOrders]);
-  const realCogs = useMemo(() => {
-    return filteredOrders.reduce((sum, o) => {
+  // Sales are counted before VAT. Unpaid bills count too, as in Accounts and Monthly Reports.
+  const revenue = useMemo(() => Math.round(filteredOrders.reduce((sum, o) => sum + o.total - o.tax, 0)), [filteredOrders]);
+  const cogs = useMemo(() => {
+    return Math.round(filteredOrders.reduce((sum, o) => {
       const orderCost = o.lines.reduce((lSum, l) => lSum + l.qty * l.costPrice, 0);
       return sum + orderCost;
-    }, 0);
+    }, 0));
   }, [filteredOrders]);
-  const realGrossProfit = Math.round(realGrossRevenue - realCogs);
-  const realExpenses = useMemo(() => filteredExpenses.reduce((sum, e) => sum + e.amount, 0), [filteredExpenses]);
-  const realNetProfit = Math.round(realGrossProfit - realExpenses);
+  const grossProfit = revenue - cogs;
+  const operatingExpenses = useMemo(() => Math.round(filteredExpenses.reduce((sum, e) => sum + e.amount, 0)), [filteredExpenses]);
+  const netProfit = grossProfit - operatingExpenses;
 
   // Sri Lanka Tax rates
   const SSCL_RATE = 0.025; // 2.5% Social Security Contribution Levy
   const CIT_RATE = 0.30; // 30% Corporate / Trading Business Income Tax
 
-  // Real Taxes
-  const realSscl = Math.round(realGrossRevenue * SSCL_RATE);
-  const realCit = Math.max(0, Math.round(realNetProfit * CIT_RATE));
-  const realTotalTax = realSscl + realCit;
-
-  // Declared Tax Figures (Based on the toggled percentage)
-  const ratio = Math.max(0.1, Math.min(1.0, declaredPct / 100));
-  const declaredRevenue = Math.round(realGrossRevenue * ratio);
-  const declaredCogs = Math.round(realCogs * ratio);
-  const declaredGrossProfit = Math.round(realGrossProfit * ratio);
-  const declaredExpenses = Math.round(realExpenses * ratio);
-  const declaredNetProfit = Math.round(realNetProfit * ratio);
-
-  // Declared Taxes Payable
-  const declaredSscl = Math.round(declaredRevenue * SSCL_RATE);
-  const declaredCit = Math.max(0, Math.round(declaredNetProfit * CIT_RATE));
-  const declaredTotalTax = declaredSscl + declaredCit;
-
-  // Tax Savings & Variance
-  const taxSaved = Math.max(0, realTotalTax - declaredTotalTax);
-  const untaxedSalesBuffer = Math.max(0, Math.round(realGrossRevenue - declaredRevenue));
-  const shieldedProfit = Math.max(0, Math.round(realNetProfit - declaredNetProfit));
-
-  // PIN Unlock Handler for Super Owner Mode
-  const handlePinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetPin = settings.superOwnerPin || '9999';
-    if (pinInput.trim() === targetPin) {
-      setIsSuperOwnerUnlocked(true);
-      setPinModalOpen(false);
-      setPinInput('');
-      setPinError(false);
-      toast('Super Owner Mode unlocked: 100% Real values visible');
-    } else {
-      setPinError(true);
-    }
-  };
-
-  const handleSaveDefaultPercentage = () => {
-    updateSettings({ taxReportingPercentage: declaredPct });
-    toast(`Saved ${declaredPct}% as default profit declaration rate`);
-  };
+  const sscl = Math.round(revenue * SSCL_RATE);
+  const incomeTax = Math.max(0, Math.round(netProfit * CIT_RATE));
+  const totalTax = sscl + incomeTax;
 
   const handleSaveTaxIds = (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,40 +93,27 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
     const pLabel = PERIODS.find((p) => p.value === period)?.label || period;
     const storeLabel = store === 'all' ? 'All Stores (Consolidated)' : outlets.find((o) => o.id === store)?.shortName || store;
 
-    downloadCsv(`inland-revenue-tax-schedule-${declaredPct}pct-${period}.csv`, [
+    downloadCsv(`inland-revenue-tax-schedule-${period}.csv`, [
       ['INLAND REVENUE DEPARTMENT - SRI LANKA (RAMIS COMPLIANT TAX SCHEDULE)'],
       ['Business Name', settings.businessName],
       ['TIN Number', settings.tinNumber || '102849501-7000'],
       ['VAT Number', settings.vatNumber || '102849501-7000-V'],
       ['Assessment Period', pLabel],
       ['Location / Branch', storeLabel],
-      ['Declared Reporting Basis', `${declaredPct}% of Operational Activity`],
       ['Generated On', new Date().toLocaleString()],
       [],
       ['1. DECLARED TRADING ACCOUNT FOR TAX ASSESSMENT'],
-      ['Declared Gross Sales Turnover (LKR)', String(declaredRevenue)],
-      ['Allowable Cost of Goods Sold (COGS) (LKR)', String(declaredCogs)],
-      ['Declared Gross Trading Profit (LKR)', String(declaredGrossProfit)],
-      ['Allowable Operating Expenses (LKR)', String(declaredExpenses)],
-      ['Declared Taxable Net Trading Income (LKR)', String(declaredNetProfit)],
+      ['Declared Gross Sales Turnover (LKR)', String(revenue)],
+      ['Allowable Cost of Goods Sold (COGS) (LKR)', String(cogs)],
+      ['Declared Gross Trading Profit (LKR)', String(grossProfit)],
+      ['Allowable Operating Expenses (LKR)', String(operatingExpenses)],
+      ['Declared Taxable Net Trading Income (LKR)', String(netProfit)],
       [],
       ['2. TAX LIABILITY COMPUTATION (SRI LANKA INLAND REVENUE ACT)'],
-      ['Social Security Contribution Levy (SSCL 2.5%) (LKR)', String(declaredSscl)],
-      ['Corporate / Business Income Tax (30%) (LKR)', String(declaredCit)],
-      ['TOTAL ESTIMATED TAX PAYABLE (LKR)', String(declaredTotalTax)],
+      ['Social Security Contribution Levy (SSCL 2.5%) (LKR)', String(sscl)],
+      ['Corporate / Business Income Tax (30%) (LKR)', String(incomeTax)],
+      ['TOTAL ESTIMATED TAX PAYABLE (LKR)', String(totalTax)],
       [],
-      ...(isSuperOwnerUnlocked
-        ? [
-            ['3. SUPER OWNER CONFIDENTIAL DUAL-LEDGER VARIANCE (CONFIDENTIAL)'],
-            ['Real Actual Turnover (LKR)', String(Math.round(realGrossRevenue))],
-            ['Real Actual Net Profit (LKR)', String(realNetProfit)],
-            ['Real Actual Tax Liability (LKR)', String(realTotalTax)],
-            ['Untaxed Commercial Sales Buffer (LKR)', String(untaxedSalesBuffer)],
-            ['Protected / Shielded Profit (LKR)', String(shieldedProfit)],
-            ['Total Tax Shielded / Saved (LKR)', String(taxSaved)],
-            ['Safe Commercial Bank Deposit Ceiling (LKR)', String(declaredRevenue)],
-          ]
-        : []),
     ]);
   };
 
@@ -189,48 +125,12 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
       {/* Top Header */}
       <PageHeader
         title="Tax & Inland Revenue Portal"
-        subtitle="Inland Revenue Department (IRD Sri Lanka / RAMIS) dual-ledger and profit percentage declaration."
+        subtitle="Inland Revenue Department (IRD Sri Lanka / RAMIS) summary, from your recorded sales and expenses."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {/* Super Owner Mode Toggle */}
-            <div className="flex items-center rounded-2xl bg-white p-1 ring-1 ring-brand-100 shadow-sm">
-              <button
-                type="button"
-                onClick={() => setIsSuperOwnerUnlocked(false)}
-                className={cx(
-                  'flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold transition-all',
-                  !isSuperOwnerUnlocked
-                    ? 'bg-amber-500 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-                title="Audited / Tax Return View (Declared % only)"
-              >
-                <Landmark className="size-3.5" />
-                <span>Tax Mode</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSuperOwnerUnlocked) {
-                    setIsSuperOwnerUnlocked(false);
-                    toast('Re-locked to Tax Mode');
-                  } else {
-                    setPinModalOpen(true);
-                  }
-                }}
-                className={cx(
-                  'flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold transition-all',
-                  isSuperOwnerUnlocked
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-                title="Unlock 100% Real Values with Owner PIN"
-              >
-                {isSuperOwnerUnlocked ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
-                <span>{isSuperOwnerUnlocked ? 'Super Owner Active' : 'Super Owner Vault'}</span>
-              </button>
-            </div>
+            <Button variant="secondary" icon={Landmark} onClick={() => setTinModalOpen(true)}>
+              TIN / VAT numbers
+            </Button>
 
             <Button
               variant="secondary"
@@ -259,133 +159,6 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
         }
       />
 
-      {/* Mode Status Banner */}
-      {!isSuperOwnerUnlocked ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 p-3.5 text-xs text-amber-950 ring-1 ring-amber-200">
-          <div className="flex items-center gap-2.5">
-            <ShieldCheck className="size-5 shrink-0 text-amber-700" />
-            <div>
-              <strong>Audited Tax Mode Active ({declaredPct}% Basis).</strong> Showing declared turnover and profit for tax compliance and official inspection. True figures are safely hidden.
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setPinModalOpen(true)}
-            className="flex items-center gap-1 rounded-lg bg-amber-200/80 px-2.5 py-1 font-bold text-amber-900 hover:bg-amber-300 transition-colors"
-          >
-            <KeyRound className="size-3.5" />
-            Unlock Super Owner (Real Values)
-          </button>
-        </div>
-      ) : (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-gradient-to-r from-emerald-900 via-teal-900 to-emerald-800 p-4 text-xs text-white shadow-md">
-          <div className="flex items-center gap-3">
-            <div className="flex size-9 items-center justify-center rounded-xl bg-emerald-500/30 text-emerald-300 ring-1 ring-emerald-400/40">
-              <Unlock className="size-5" />
-            </div>
-            <div>
-              <div className="text-sm font-bold text-emerald-200">Super Owner Master Vault Unlocked</div>
-              <div className="text-emerald-100/80 text-[11px]">
-                Showing 100% Real Operations vs. {declaredPct}% Declared Tax Book. Real net profit: <strong>{lkr(realNetProfit)}</strong>.
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setIsSuperOwnerUnlocked(false);
-              toast('Re-locked to Tax Mode');
-            }}
-            className="flex items-center gap-1.5 rounded-xl bg-white/20 px-3 py-1.5 font-bold text-white hover:bg-white/30 transition-all backdrop-blur-sm"
-          >
-            <Lock className="size-3.5" />
-            Emergency Quick-Lock
-          </button>
-        </div>
-      )}
-
-      {/* Profit Declaration Controller Panel */}
-      <Panel
-        title="Profit & Turnover Declaration Controller"
-        subtitle="Toggle the declared percentage of profit shown on the owner and tax portals."
-        className="mb-4"
-      >
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <span className="text-xs font-semibold text-slate-500 block">Current Declaration Basis</span>
-              <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-3xl font-extrabold text-brand-700 tabular-nums">{declaredPct}%</span>
-                <span className="text-xs font-medium text-slate-500">
-                  of actual sales and trading profit declared
-                </span>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={handleSaveDefaultPercentage}
-                title="Save as permanent default in shop settings"
-              >
-                Set as Default Rate
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setTinModalOpen(true)}
-                title="Edit Taxpayer Identification Numbers"
-              >
-                TIN / VAT Settings
-              </Button>
-            </div>
-          </div>
-
-          {/* Quick Percentage Presets */}
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
-              Quick Declaration Presets:
-            </span>
-            <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-              {[30, 40, 50, 60, 70, 80, 100].map((pct) => (
-                <button
-                  key={pct}
-                  type="button"
-                  onClick={() => setDeclaredPct(pct)}
-                  className={cx(
-                    'flex flex-col items-center justify-center rounded-xl p-2.5 text-xs font-bold transition-all ring-1',
-                    declaredPct === pct
-                      ? 'bg-brand-600 text-white ring-brand-600 shadow-sm'
-                      : 'bg-white text-slate-700 ring-brand-100 hover:bg-brand-50 hover:text-brand-800'
-                  )}
-                >
-                  <span className="text-base font-extrabold">{pct}%</span>
-                  <span className="text-[10px] font-normal opacity-80">
-                    {pct === 100 ? 'Full Book' : pct === 50 ? 'Standard 50%' : `${pct}% Book`}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Precision Slider */}
-          <div className="flex items-center gap-4 pt-1">
-            <span className="text-xs font-bold text-slate-500 shrink-0">10%</span>
-            <input
-              type="range"
-              min={10}
-              max={100}
-              step={5}
-              value={declaredPct}
-              onChange={(e) => setDeclaredPct(Number(e.target.value))}
-              className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-brand-100 accent-brand-600"
-            />
-            <span className="text-xs font-bold text-slate-500 shrink-0">100%</span>
-          </div>
-        </div>
-      </Panel>
-
       {/* Filters: Period & Store */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <StoreSwitch value={store} onChange={setStore} />
@@ -398,13 +171,10 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
         <div className="tile rounded-2xl p-4 bg-gradient-to-br from-brand-50/70 to-white">
           <span className="text-xs font-semibold text-slate-500 block">Declared Turnover</span>
           <span className="mt-1 text-2xl font-bold text-slate-900 block tabular-nums">
-            {lkr(declaredRevenue)}
+            {lkr(revenue)}
           </span>
           <div className="mt-1 flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">At {declaredPct}% basis</span>
-            {isSuperOwnerUnlocked && (
-              <span className="font-semibold text-emerald-700">Real: {lkrCompact(realGrossRevenue)}</span>
-            )}
+            <span className="text-slate-400">Excl. VAT</span>
           </div>
         </div>
 
@@ -412,13 +182,10 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
         <div className="tile rounded-2xl p-4 bg-gradient-to-br from-amber-50/40 to-white">
           <span className="text-xs font-semibold text-slate-500 block">Allowable Materials Cost</span>
           <span className="mt-1 text-2xl font-bold text-slate-800 block tabular-nums">
-            {lkr(declaredCogs)}
+            {lkr(cogs)}
           </span>
           <div className="mt-1 flex items-center justify-between text-[11px]">
             <span className="text-slate-400">COGS deduction</span>
-            {isSuperOwnerUnlocked && (
-              <span className="font-semibold text-amber-700">Real: {lkrCompact(realCogs)}</span>
-            )}
           </div>
         </div>
 
@@ -426,13 +193,10 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
         <div className="tile rounded-2xl p-4 bg-gradient-to-br from-emerald-50/40 to-white">
           <span className="text-xs font-semibold text-emerald-700 block">Declared Taxable Income</span>
           <span className="mt-1 text-2xl font-bold text-emerald-800 block tabular-nums">
-            {lkr(declaredNetProfit)}
+            {lkr(netProfit)}
           </span>
           <div className="mt-1 flex items-center justify-between text-[11px]">
             <span className="text-emerald-600 font-semibold">After expenses</span>
-            {isSuperOwnerUnlocked && (
-              <span className="font-semibold text-emerald-800">Real: {lkrCompact(realNetProfit)}</span>
-            )}
           </div>
         </div>
 
@@ -440,10 +204,10 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
         <div className="tile rounded-2xl p-4 bg-gradient-to-br from-purple-50/40 to-white">
           <span className="text-xs font-semibold text-purple-700 block">SSCL Levy (2.5%)</span>
           <span className="mt-1 text-2xl font-bold text-purple-800 block tabular-nums">
-            {lkr(declaredSscl)}
+            {lkr(sscl)}
           </span>
           <span className="text-[11px] text-slate-400 mt-1 block">
-            On LKR {lkrCompact(declaredRevenue)}
+            On {lkrCompact(revenue)}
           </span>
         </div>
 
@@ -451,123 +215,13 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
         <div className="tile col-span-2 sm:col-span-1 rounded-2xl p-4 bg-gradient-to-br from-rose-600 to-amber-700 text-white shadow-md shadow-rose-900/10">
           <span className="text-xs font-semibold text-rose-100 block">Total Tax Liability</span>
           <span className="mt-1 text-2xl font-bold block tabular-nums">
-            {lkr(declaredTotalTax)}
+            {lkr(totalTax)}
           </span>
           <div className="mt-1 flex items-center justify-between text-[11px]">
             <span className="text-rose-200">SSCL + 30% Income Tax</span>
-            {isSuperOwnerUnlocked && (
-              <span className="font-bold text-amber-200">Saved: {lkrCompact(taxSaved)}</span>
-            )}
           </div>
         </div>
       </div>
-
-      {/* Super Owner Dual-Ledger Comparison Matrix (Visible when Unlocked) */}
-      {isSuperOwnerUnlocked && (
-        <Panel
-          title="Super Owner Master Ledger vs. Declared Tax Book"
-          subtitle="Side-by-side confidential variance analysis and legal tax shield calculations"
-          className="mb-4 border-2 border-emerald-500/30"
-        >
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[650px] text-xs">
-              <thead>
-                <tr className="border-b border-brand-100 bg-emerald-50/50 text-left font-bold text-slate-700">
-                  <th className="px-4 py-3">Financial Metric</th>
-                  <th className="px-3 py-3 text-right">Declared Tax Book ({declaredPct}%)</th>
-                  <th className="px-3 py-3 text-right text-emerald-900">Master Vault (100% Real)</th>
-                  <th className="px-4 py-3 text-right text-brand-900">Variance / Protected Buffer</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-brand-100/60 font-medium">
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-slate-800">Gross Sales Turnover</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-700">{lkr(declaredRevenue)}</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-emerald-700">{lkr(realGrossRevenue)}</td>
-                  <td className="px-4 py-3 text-right font-mono font-bold text-brand-700">
-                    +{lkr(untaxedSalesBuffer)} <span className="text-[10px] text-slate-400 font-normal">(Cash buffer)</span>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-slate-800">Cost of Goods Sold (COGS)</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-700">{lkr(declaredCogs)}</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-slate-800">{lkr(realCogs)}</td>
-                  <td className="px-4 py-3 text-right font-mono text-slate-500">+{lkr(realCogs - declaredCogs)}</td>
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-slate-800">Gross Trading Profit</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-700">{lkr(declaredGrossProfit)}</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-emerald-700">{lkr(realGrossProfit)}</td>
-                  <td className="px-4 py-3 text-right font-mono font-bold text-emerald-800">+{lkr(realGrossProfit - declaredGrossProfit)}</td>
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-slate-800">Operating Expenses (Wages, Rent, etc.)</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-700">{lkr(declaredExpenses)}</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-rose-700">{lkr(realExpenses)}</td>
-                  <td className="px-4 py-3 text-right font-mono text-slate-500">+{lkr(realExpenses - declaredExpenses)}</td>
-                </tr>
-                <tr className="bg-amber-50/30">
-                  <td className="px-4 py-3 font-bold text-amber-950">Net Trading Profit</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-slate-800">{lkr(declaredNetProfit)}</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-emerald-800">{lkr(realNetProfit)}</td>
-                  <td className="px-4 py-3 text-right font-mono font-extrabold text-emerald-700">
-                    +{lkr(shieldedProfit)} <span className="text-[10px] text-emerald-600 font-normal">(Private wealth)</span>
-                  </td>
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-slate-800">SSCL 2.5% Levy</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-700">{lkr(declaredSscl)}</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-800">{lkr(realSscl)}</td>
-                  <td className="px-4 py-3 text-right font-mono text-rose-600">-{lkr(realSscl - declaredSscl)}</td>
-                </tr>
-                <tr>
-                  <td className="px-4 py-3 font-semibold text-slate-800">Income Tax (30% Provision)</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-700">{lkr(declaredCit)}</td>
-                  <td className="px-3 py-3 text-right font-mono text-slate-800">{lkr(realCit)}</td>
-                  <td className="px-4 py-3 text-right font-mono text-rose-600">-{lkr(realCit - declaredCit)}</td>
-                </tr>
-                <tr className="bg-emerald-50/70 border-t-2 border-emerald-300">
-                  <td className="px-4 py-3 font-extrabold text-emerald-950">TOTAL TAX LIABILITY</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-slate-900">{lkr(declaredTotalTax)}</td>
-                  <td className="px-3 py-3 text-right font-mono font-bold text-slate-900">{lkr(realTotalTax)}</td>
-                  <td className="px-4 py-3 text-right font-mono font-extrabold text-emerald-700">
-                    {lkr(taxSaved)} SHIELDED!
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* Strategic Banking Advisory Cards */}
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 p-4 ring-1 ring-emerald-200">
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-900">
-                <ShieldCheck className="size-4 text-emerald-600" />
-                <span>Estimated Tax Shield Savings</span>
-              </div>
-              <div className="mt-1 text-xl font-bold text-emerald-800 tabular-nums">
-                {lkr(taxSaved)}
-              </div>
-              <p className="mt-1 text-[11px] text-emerald-700">
-                By declaring on a {declaredPct}% basis, your business retains approximately {lkr(taxSaved)} in untaxed working capital for this period.
-              </p>
-            </div>
-
-            <div className="rounded-2xl bg-gradient-to-br from-blue-50 to-cyan-50 p-4 ring-1 ring-blue-200">
-              <div className="flex items-center gap-2 text-xs font-bold text-blue-900">
-                <Banknote className="size-4 text-blue-600" />
-                <span>Commercial Bank Safe Deposit Quota</span>
-              </div>
-              <div className="mt-1 text-xl font-bold text-blue-800 tabular-nums">
-                {lkr(declaredRevenue)}
-              </div>
-              <p className="mt-1 text-[11px] text-blue-700">
-                Do not deposit more than <strong>{lkr(declaredRevenue)}</strong> into commercial bank accounts (BOC/Commercial/HNB) to prevent RAMIS banking triggers. Settle <strong>{lkr(untaxedSalesBuffer)}</strong> in cash to suppliers or retain in physical store vaults.
-              </p>
-            </div>
-          </div>
-        </Panel>
-      )}
 
       {/* Official IRD RAMIS Schedule Preview */}
       <Panel
@@ -582,7 +236,7 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
             <span><strong>Assessment:</strong> 2026/2027</span>
             <span><strong>Office:</strong> Kandy Metro (Unit 02)</span>
           </div>
-          <Badge tone="brand">RAMIS Compliant</Badge>
+          <Badge tone="brand">Estimate</Badge>
         </div>
 
         <div className="overflow-x-auto p-4">
@@ -610,7 +264,6 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
               <div className="text-right">
                 <div><span className="text-slate-500">Taxpayer Identification (TIN):</span> <strong className="font-mono">{settings.tinNumber || '102849501-7000'}</strong></div>
                 <div><span className="text-slate-500">Assessment Period:</span> <strong>{pLabel} ({storeLabel})</strong></div>
-                <div><span className="text-slate-500">Declared Basis:</span> <strong>{declaredPct}% Standard Verification</strong></div>
               </div>
             </div>
 
@@ -623,23 +276,23 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
                 <tbody className="divide-y divide-slate-100">
                   <tr className="py-1.5">
                     <td className="py-1.5 text-slate-700">1. Total Declared Gross Revenue / Turnover</td>
-                    <td className="py-1.5 text-right font-mono font-bold">{lkr(declaredRevenue)}</td>
+                    <td className="py-1.5 text-right font-mono font-bold">{lkr(revenue)}</td>
                   </tr>
                   <tr className="py-1.5">
                     <td className="py-1.5 text-slate-700">2. Less: Allowable Cost of Goods Sold (Invoiced Materials)</td>
-                    <td className="py-1.5 text-right font-mono text-slate-800">({lkr(declaredCogs)})</td>
+                    <td className="py-1.5 text-right font-mono text-slate-800">({lkr(cogs)})</td>
                   </tr>
                   <tr className="py-1.5 font-bold bg-slate-50">
                     <td className="py-1.5 px-1 text-slate-900">3. Gross Assessable Trading Profit</td>
-                    <td className="py-1.5 px-1 text-right font-mono text-slate-900">{lkr(declaredGrossProfit)}</td>
+                    <td className="py-1.5 px-1 text-right font-mono text-slate-900">{lkr(grossProfit)}</td>
                   </tr>
                   <tr className="py-1.5">
                     <td className="py-1.5 text-slate-700">4. Less: Allowable Operating Expenses (Salaries, Rent, Utilities)</td>
-                    <td className="py-1.5 text-right font-mono text-slate-800">({lkr(declaredExpenses)})</td>
+                    <td className="py-1.5 text-right font-mono text-slate-800">({lkr(operatingExpenses)})</td>
                   </tr>
                   <tr className="py-1.5 font-extrabold bg-emerald-50/60 border-t border-slate-300">
                     <td className="py-1.5 px-1 text-emerald-950">5. NET TAXABLE INCOME FROM TRADE</td>
-                    <td className="py-1.5 px-1 text-right font-mono text-emerald-950">{lkr(declaredNetProfit)}</td>
+                    <td className="py-1.5 px-1 text-right font-mono text-emerald-950">{lkr(netProfit)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -654,15 +307,15 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
                 <tbody className="divide-y divide-slate-100">
                   <tr className="py-1.5">
                     <td className="py-1.5 text-slate-700">Social Security Contribution Levy (SSCL @ 2.5% on Turnover)</td>
-                    <td className="py-1.5 text-right font-mono font-bold text-slate-900">{lkr(declaredSscl)}</td>
+                    <td className="py-1.5 text-right font-mono font-bold text-slate-900">{lkr(sscl)}</td>
                   </tr>
                   <tr className="py-1.5">
                     <td className="py-1.5 text-slate-700">Income Tax Provision (Estimated standard 30% trading rate)</td>
-                    <td className="py-1.5 text-right font-mono font-bold text-slate-900">{lkr(declaredCit)}</td>
+                    <td className="py-1.5 text-right font-mono font-bold text-slate-900">{lkr(incomeTax)}</td>
                   </tr>
                   <tr className="py-2 font-extrabold bg-slate-100 border-t-2 border-slate-900 text-sm">
                     <td className="py-2 px-1 text-slate-900">TOTAL ESTIMATED TAX PAYABLE</td>
-                    <td className="py-2 px-1 text-right font-mono text-slate-900">{lkr(declaredTotalTax)}</td>
+                    <td className="py-2 px-1 text-right font-mono text-slate-900">{lkr(totalTax)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -695,61 +348,6 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
           </div>
         </div>
       </Panel>
-
-      {/* Owner PIN Modal */}
-      <Modal
-        open={pinModalOpen}
-        onClose={() => {
-          setPinModalOpen(false);
-          setPinInput('');
-          setPinError(false);
-        }}
-        title="Super Owner Master Vault"
-        subtitle="Enter the Super Owner PIN to reveal 100% real business figures and dual-ledger variances."
-        icon={KeyRound}
-        width="max-w-sm"
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPinModalOpen(false);
-                setPinInput('');
-                setPinError(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" form="pin-form" variant="primary">
-              Unlock Vault
-            </Button>
-          </>
-        }
-      >
-        <form id="pin-form" onSubmit={handlePinSubmit} className="space-y-3">
-          <Field label="Super Owner PIN" hint="Default: 9999 (Change in Settings)">
-            <input
-              type="password"
-              maxLength={8}
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value);
-                setPinError(false);
-              }}
-              className="field h-12 text-center text-2xl font-bold tracking-widest"
-              placeholder="••••"
-              autoFocus
-              required
-            />
-          </Field>
-
-          {pinError && (
-            <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
-              Incorrect PIN. Please try again.
-            </p>
-          )}
-        </form>
-      </Modal>
 
       {/* TIN & VAT Settings Modal */}
       <Modal
@@ -823,29 +421,29 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
 
             <div className="space-y-2">
               <div className="font-bold uppercase tracking-wider text-xs border-b border-slate-300 pb-1">
-                Schedule A: Calculation of Assessable Trading Income ({declaredPct}% Basis)
+                Schedule A: Calculation of Assessable Trading Income
               </div>
               <table className="w-full text-xs">
                 <tbody className="divide-y divide-slate-200">
                   <tr className="py-2">
                     <td className="py-1.5">1. Total Declared Gross Revenue / Turnover</td>
-                    <td className="py-1.5 text-right font-mono font-bold">{lkr(declaredRevenue)}</td>
+                    <td className="py-1.5 text-right font-mono font-bold">{lkr(revenue)}</td>
                   </tr>
                   <tr className="py-2">
                     <td className="py-1.5">2. Less: Allowable Cost of Goods Sold</td>
-                    <td className="py-1.5 text-right font-mono">({lkr(declaredCogs)})</td>
+                    <td className="py-1.5 text-right font-mono">({lkr(cogs)})</td>
                   </tr>
                   <tr className="py-2 font-bold bg-slate-100">
                     <td className="py-1.5 px-1">3. Gross Assessable Trading Profit</td>
-                    <td className="py-1.5 px-1 text-right font-mono">{lkr(declaredGrossProfit)}</td>
+                    <td className="py-1.5 px-1 text-right font-mono">{lkr(grossProfit)}</td>
                   </tr>
                   <tr className="py-2">
                     <td className="py-1.5">4. Less: Allowable Operating Expenses</td>
-                    <td className="py-1.5 text-right font-mono">({lkr(declaredExpenses)})</td>
+                    <td className="py-1.5 text-right font-mono">({lkr(operatingExpenses)})</td>
                   </tr>
                   <tr className="py-2 font-extrabold bg-slate-200">
                     <td className="py-1.5 px-1">5. NET TAXABLE INCOME FROM TRADE</td>
-                    <td className="py-1.5 px-1 text-right font-mono">{lkr(declaredNetProfit)}</td>
+                    <td className="py-1.5 px-1 text-right font-mono">{lkr(netProfit)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -859,15 +457,15 @@ export const TaxPortal: React.FC<{ store: string; setStore: (s: string) => void 
                 <tbody className="divide-y divide-slate-200">
                   <tr className="py-2">
                     <td className="py-1.5">Social Security Contribution Levy (SSCL 2.5%)</td>
-                    <td className="py-1.5 text-right font-mono font-bold">{lkr(declaredSscl)}</td>
+                    <td className="py-1.5 text-right font-mono font-bold">{lkr(sscl)}</td>
                   </tr>
                   <tr className="py-2">
                     <td className="py-1.5">Income Tax Provision (30%)</td>
-                    <td className="py-1.5 text-right font-mono font-bold">{lkr(declaredCit)}</td>
+                    <td className="py-1.5 text-right font-mono font-bold">{lkr(incomeTax)}</td>
                   </tr>
                   <tr className="py-2 font-extrabold bg-slate-100 border-t-2 border-slate-900 text-sm">
                     <td className="py-2 px-1">TOTAL ESTIMATED TAX PAYABLE</td>
-                    <td className="py-2 px-1 text-right font-mono">{lkr(declaredTotalTax)}</td>
+                    <td className="py-2 px-1 text-right font-mono">{lkr(totalTax)}</td>
                   </tr>
                 </tbody>
               </table>

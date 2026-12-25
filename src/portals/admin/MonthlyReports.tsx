@@ -16,9 +16,7 @@ import {
   FileSpreadsheet,
   FileText,
   Filter,
-  KeyRound,
   Landmark,
-  Lock,
   Package,
   Percent,
   Printer,
@@ -27,7 +25,6 @@ import {
   ShieldCheck,
   TrendingUp,
   Truck,
-  Unlock,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -37,7 +34,7 @@ import { useActions, useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { date, dateTime, lkr, lkrCompact, lkrWhole, num } from '../../lib/format';
 import { unitLabel, unitShort } from '../../lib/conversions';
-import { Badge, Button, cx, Field, Modal, PageHeader, Panel, PrintPortal, Segmented, useToast } from '../../components/ui';
+import { Button, cx, PageHeader, Panel, PrintPortal, Segmented, useToast } from '../../components/ui';
 import { adminPage, downloadCsv } from './shared';
 
 export type MonthlyReportCategory =
@@ -76,18 +73,8 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
   const [reportType, setReportType] = useState<MonthlyReportCategory>('pnl');
 
-  // Super Owner / Master Vault vs Audited Book
-  const [isSuperOwnerUnlocked, setIsSuperOwnerUnlocked] = useState(false);
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState(false);
-
   // Print state
   const [isPrinting, setIsPrinting] = useState(false);
-
-  // Active declared percentage (fallback to 50%)
-  const declaredPct = settings.taxReportingPercentage ?? 50;
-  const ratio = isSuperOwnerUnlocked ? 1.0 : declaredPct / 100;
 
   // Filter orders for the selected month and year
   const monthlyOrders = useMemo(() => {
@@ -127,13 +114,13 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
   const realNetProfit = Math.round(realGrossProfit - realTotalExpenses);
   const realNetMargin = realSales > 0 ? ((realNetProfit / realSales) * 100).toFixed(1) : '0';
 
-  // Scaled display values based on mode (Audited Book vs Super Owner)
-  const displaySales = Math.round(realSales * ratio);
-  const displayDiscounts = Math.round(realDiscounts * ratio);
-  const displayCogs = Math.round(realCogs * ratio);
-  const displayGrossProfit = Math.round(realGrossProfit * ratio);
-  const displayExpenses = Math.round(realTotalExpenses * ratio);
-  const displayNetProfit = Math.round(realNetProfit * ratio);
+  // Rounded for display
+  const displaySales = Math.round(realSales);
+  const displayDiscounts = Math.round(realDiscounts);
+  const displayCogs = Math.round(realCogs);
+  const displayGrossProfit = Math.round(realGrossProfit);
+  const displayExpenses = Math.round(realTotalExpenses);
+  const displayNetProfit = Math.round(realNetProfit);
 
   // Sri Lanka Tax Calculations
   const ssclTax = Math.round(displaySales * 0.025);
@@ -149,11 +136,10 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
     return Array.from(map.entries())
       .map(([cat, amount]) => ({
         category: cat,
-        realAmount: amount,
-        displayAmount: Math.round(amount * ratio),
+        displayAmount: Math.round(amount),
       }))
       .sort((a, b) => b.displayAmount - a.displayAmount);
-  }, [monthlyExpenses, ratio]);
+  }, [monthlyExpenses]);
 
   // Payment Channel Breakdown
   const paymentBreakdown = useMemo(() => {
@@ -166,13 +152,13 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
       credit += o.paid.credit || 0;
     }
     return {
-      cash: Math.round(cash * ratio),
-      card: Math.round(card * ratio),
-      bankTransfer: Math.round(bankTransfer * ratio),
-      cheque: Math.round(cheque * ratio),
-      credit: Math.round(credit * ratio),
+      cash: Math.round(cash),
+      card: Math.round(card),
+      bankTransfer: Math.round(bankTransfer),
+      cheque: Math.round(cheque),
+      credit: Math.round(credit),
     };
-  }, [monthlyOrders, ratio]);
+  }, [monthlyOrders]);
 
   // Inventory Valuation (Current Snapshot)
   const inventoryStats = useMemo(() => {
@@ -240,9 +226,9 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
       const prev = map.get(day) || { ordersCount: 0, sales: 0, cash: 0, credit: 0 };
       map.set(day, {
         ordersCount: prev.ordersCount + 1,
-        sales: prev.sales + (o.total - o.tax) * ratio,
-        cash: prev.cash + (o.paid.cash || 0) * ratio,
-        credit: prev.credit + (o.paid.credit || 0) * ratio,
+        sales: prev.sales + (o.total - o.tax),
+        cash: prev.cash + (o.paid.cash || 0),
+        credit: prev.credit + (o.paid.credit || 0),
       });
     }
 
@@ -253,22 +239,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
         ...stats,
       }))
       .filter((d) => d.ordersCount > 0);
-  }, [monthlyOrders, selectedMonth, selectedYear, ratio]);
-
-  // PIN Unlock Handler for Super Owner Mode
-  const handlePinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetPin = settings.superOwnerPin || '9999';
-    if (pinInput.trim() === targetPin) {
-      setIsSuperOwnerUnlocked(true);
-      setPinModalOpen(false);
-      setPinInput('');
-      setPinError(false);
-      toast('Unlocked Super Owner mode for Monthly Reports');
-    } else {
-      setPinError(true);
-    }
-  };
+  }, [monthlyOrders, selectedMonth, selectedYear]);
 
   const handlePrint = () => {
     setIsPrinting(true);
@@ -290,7 +261,6 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
         [`MONTHLY PROFIT & LOSS STATEMENT - ${settings.businessName.toUpperCase()}`],
         ['Period', monthLabel],
         ['Branch / Location', storeLabel],
-        ['Reporting Basis', isSuperOwnerUnlocked ? '100% Real Executive Ledger' : `Audited ${declaredPct}% Book`],
         ['Generated On', new Date().toLocaleString()],
         [],
         ['1. TRADING REVENUE & SALES'],
@@ -315,7 +285,6 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
         ['TIN Number', settings.tinNumber || '102849501-7000'],
         ['VAT Number', settings.vatNumber || '102849501-7000-V'],
         ['Branch / Location', storeLabel],
-        ['Declared Basis', `${declaredPct}% Verification Schedule`],
         [],
         ['Declared Turnover (LKR)', String(displaySales)],
         ['Allowable Materials Cost (LKR)', String(displayCogs)],
@@ -377,7 +346,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
           outlets.find((o) => o.id === exp.outletId)?.shortName || exp.outletId,
           exp.voucherNo || '',
           exp.description,
-          String(isSuperOwnerUnlocked ? exp.amount : Math.round(exp.amount * ratio)),
+          String(exp.amount),
           exp.recordedBy,
         ]),
       ]);
@@ -401,46 +370,6 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
         subtitle="Generate, preview and download official printable monthly reports (A4 PDF & Excel)."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {/* Super Owner Mode Toggle */}
-            <div className="flex items-center rounded-2xl bg-white p-1 ring-1 ring-brand-100 shadow-sm">
-              <button
-                type="button"
-                onClick={() => setIsSuperOwnerUnlocked(false)}
-                className={cx(
-                  'flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold transition-all',
-                  !isSuperOwnerUnlocked
-                    ? 'bg-amber-500 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-                title="Audited Tax Book Format"
-              >
-                <Landmark className="size-3.5" />
-                <span>Audited ({declaredPct}%)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (isSuperOwnerUnlocked) {
-                    setIsSuperOwnerUnlocked(false);
-                    toast('Switched to Audited Report Mode');
-                  } else {
-                    setPinModalOpen(true);
-                  }
-                }}
-                className={cx(
-                  'flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold transition-all',
-                  isSuperOwnerUnlocked
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-                title="Super Owner 100% Real Values"
-              >
-                {isSuperOwnerUnlocked ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
-                <span>{isSuperOwnerUnlocked ? '100% Real Vault' : 'Super Owner PIN'}</span>
-              </button>
-            </div>
-
             <Button
               variant="secondary"
               icon={Download}
@@ -520,27 +449,6 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
             </select>
           </div>
 
-          {/* Active Mode Badge */}
-          <div className="flex flex-col justify-end">
-            <div className={cx(
-              'rounded-xl p-2.5 text-xs font-semibold ring-1 flex items-center gap-2',
-              isSuperOwnerUnlocked
-                ? 'bg-emerald-50 text-emerald-900 ring-emerald-200'
-                : 'bg-amber-50 text-amber-900 ring-amber-200'
-            )}>
-              {isSuperOwnerUnlocked ? (
-                <>
-                  <Unlock className="size-4 shrink-0 text-emerald-600" />
-                  <span><strong>100% Real Vault:</strong> True figures shown.</span>
-                </>
-              ) : (
-                <>
-                  <Landmark className="size-4 shrink-0 text-amber-700" />
-                  <span><strong>Audited Book:</strong> Scaled to {declaredPct}% basis.</span>
-                </>
-              )}
-            </div>
-          </div>
         </div>
 
         {/* Report Type Selector Pills */}
@@ -617,7 +525,6 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
               <div className="mt-2 text-[11px] text-slate-600">
                 <div>Assessment Month: <strong>{monthLabel}</strong></div>
                 <div>Location: <strong>{storeLabel}</strong></div>
-                <div>Mode: <strong>{isSuperOwnerUnlocked ? 'Executive Master Ledger' : `Audited Tax Book (${declaredPct}%)`}</strong></div>
                 <div>Generated: <strong>{new Date().toLocaleDateString('en-GB')}</strong></div>
               </div>
             </div>
@@ -717,7 +624,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
                   Monthly Tax Return & Statutory Schedule
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Period: {monthLabel} · Basis: {declaredPct}% Standard Declaration
+                  Period: {monthLabel}
                 </p>
               </div>
 
@@ -1050,7 +957,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
                         <td className="py-1.5 text-slate-700">{exp.description}</td>
                         <td className="py-1.5 font-mono text-slate-500">{exp.voucherNo || '—'}</td>
                         <td className="py-1.5 text-right font-mono font-bold text-slate-900">
-                          {lkr(isSuperOwnerUnlocked ? exp.amount : Math.round(exp.amount * ratio))}
+                          {lkr(exp.amount)}
                         </td>
                       </tr>
                     ))}
@@ -1100,66 +1007,11 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
             </div>
 
             <div className="text-[10px] text-center text-slate-400 italic pt-2">
-              This official monthly report was generated by ZenPos Cloud Retail Engine for Leather House. All calculations are certified.
+              This official monthly report was generated by ZenPos Cloud Retail Engine for Leather House.
             </div>
           </div>
         </div>
       </div>
-
-      {/* Owner PIN Modal */}
-      <Modal
-        open={pinModalOpen}
-        onClose={() => {
-          setPinModalOpen(false);
-          setPinInput('');
-          setPinError(false);
-        }}
-        title="Super Owner Master Vault"
-        subtitle="Enter the Super Owner PIN to generate monthly reports with 100% real business figures."
-        icon={KeyRound}
-        width="max-w-sm"
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPinModalOpen(false);
-                setPinInput('');
-                setPinError(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" form="monthly-pin-form" variant="primary">
-              Unlock Vault
-            </Button>
-          </>
-        }
-      >
-        <form id="monthly-pin-form" onSubmit={handlePinSubmit} className="space-y-3">
-          <Field label="Super Owner PIN" hint="Default: 9999 (Change in Settings)">
-            <input
-              type="password"
-              maxLength={8}
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value);
-                setPinError(false);
-              }}
-              className="field h-12 text-center text-2xl font-bold tracking-widest"
-              placeholder="••••"
-              autoFocus
-              required
-            />
-          </Field>
-
-          {pinError && (
-            <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
-              Incorrect PIN. Please try again.
-            </p>
-          )}
-        </form>
-      </Modal>
 
       {/* Printable Report Portal rendered for window.print() */}
       {isPrinting && (
@@ -1182,7 +1034,6 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
                 <div className="font-mono font-bold">REF: DL-{selectedYear}-{String(selectedMonth + 1).padStart(2, '0')}-{reportType.toUpperCase()}</div>
                 <div>Month: <strong>{monthLabel}</strong></div>
                 <div>Location: <strong>{storeLabel}</strong></div>
-                <div>Basis: <strong>{isSuperOwnerUnlocked ? '100% Executive Real' : `Audited ${declaredPct}%`}</strong></div>
               </div>
             </div>
 
@@ -1310,7 +1161,7 @@ export const MonthlyReports: React.FC<{ store: string; setStore: (s: string) => 
                     {monthlyExpenses.map((exp) => (
                       <tr key={exp.id}>
                         <td>{date(exp.date)}</td><td>{exp.category}</td><td>{exp.description}</td>
-                        <td className="text-right font-mono font-bold">{lkr(isSuperOwnerUnlocked ? exp.amount : Math.round(exp.amount * ratio))}</td>
+                        <td className="text-right font-mono font-bold">{lkr(exp.amount)}</td>
                       </tr>
                     ))}
                     <tr className="font-extrabold bg-slate-200 border-t-2 border-slate-900">

@@ -308,8 +308,6 @@ export interface Settings {
   pointsPer100: number;
   conversions: ConversionSettings;
   hideProductNamesOnBill?: boolean;
-  superOwnerPin?: string;
-  taxReportingPercentage?: number;
   tinNumber?: string;
   vatNumber?: string;
 }

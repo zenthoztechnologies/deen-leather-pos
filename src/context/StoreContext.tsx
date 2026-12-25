@@ -545,9 +545,7 @@ const normalize = (data: StoreData): StoreData => ({
   goodsReceipts: data.goodsReceipts ?? [],
   expenses: data.expenses ?? [],
   settings: {
-    superOwnerPin: '9999',
     hideProductNamesOnBill: false,
-    taxReportingPercentage: 50,
     tinNumber: '102849501-7000',
     vatNumber: '102849501-7000-V',
     ...data.settings,

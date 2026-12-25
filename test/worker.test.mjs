@@ -132,7 +132,7 @@ test('changes reach other devices once, in order', async () => {
 test('a cashier cannot send owner changes', async () => {
   const events = [
     event('x1', { type: 'setStock' }),
-    event('x2', { type: 'settings', patch: { superOwnerPin: '1' } }),
+    event('x2', { type: 'settings', patch: { maxCashierDiscount: 100 } }),
     event('x3', { type: 'settings', patch: { paperWidth: '58mm' } }),
     event('x4', { type: 'hydrate', data: {} }),
   ];

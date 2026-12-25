@@ -15,19 +15,15 @@ import {
   EyeOff,
   FileSpreadsheet,
   Filter,
-  KeyRound,
-  Lock,
   Minus,
   Plus,
   Receipt,
   Scale,
   Search,
-  ShieldCheck,
   Tag,
   Trash2,
   TrendingDown,
   TrendingUp,
-  Unlock,
   Wallet,
 } from 'lucide-react';
 import type { Expense, ExpenseCategory } from '../../types/pos';
@@ -35,7 +31,7 @@ import { EXPENSE_CATEGORIES } from '../../types/pos';
 import { useActions, useStore } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { date, dateTime, lkr, lkrCompact, lkrWhole } from '../../lib/format';
-import { Badge, Button, cx, EmptyState, Field, Modal, PageHeader, Panel, Segmented, useToast } from '../../components/ui';
+import { Badge, Button, EmptyState, Field, Modal, PageHeader, Panel, Segmented, useToast } from '../../components/ui';
 import { adminPage, downloadCsv, PERIODS, type Period, periodStart, StoreSwitch } from './shared';
 
 export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }> = ({ store, setStore }) => {
@@ -46,15 +42,8 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
 
   const [period, setPeriod] = useState<Period>('30d');
   const [expenseModalOpen, setExpenseModalOpen] = useState(false);
-  const [pinModalOpen, setPinModalOpen] = useState(false);
-  const [pinInput, setPinInput] = useState('');
-  const [pinError, setPinError] = useState(false);
-
-  // Sales and profit figures stay hidden until the owner enters their PIN, so they are not on show at a shared screen.
-  const [isExecutiveMode, setIsExecutiveMode] = useState(false);
-  const [viewMode, setViewMode] = useState<'audited' | 'hidden'>('audited');
-  const [declaredPct, setDeclaredPct] = useState<number>(settings.taxReportingPercentage ?? 50);
-  const ratio = isExecutiveMode ? 1.0 : (declaredPct / 100);
+  // Lets the owner blank the figures while someone else can see the screen.
+  const [hidden, setHidden] = useState(false);
   const [deletingExpense, setDeletingExpense] = useState<Expense | null>(null);
 
   // New Expense form state
@@ -114,12 +103,7 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
   const displayExpenses = rawTotalExpenses;
   const displayNetProfit = displayGrossProfit - displayExpenses;
 
-  /** Money shown in Executive Mode (100% real) or Audited Mode (declared %) */
-  const secret = (n: number) => {
-    if (isExecutiveMode) return lkr(n);
-    if (viewMode === 'hidden') return '••••••';
-    return lkr(Math.round(n * ratio));
-  };
+  const secret = (n: number) => (hidden ? '••••••' : lkr(n));
 
   // Revenue by Payment Breakdown
   const paymentBreakdown = useMemo(() => {
@@ -155,21 +139,6 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
       .sort((a, b) => b.amount - a.amount);
   }, [filteredExpenses]);
 
-  // PIN Unlock Handler for Executive Mode
-  const handlePinSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const targetPin = settings.superOwnerPin || '9999';
-    if (pinInput.trim() === targetPin) {
-      setIsExecutiveMode(true);
-      setPinModalOpen(false);
-      setPinInput('');
-      setPinError(false);
-      toast('Figures unlocked');
-    } else {
-      setPinError(true);
-    }
-  };
-
   const handleRecordExpense = (e: React.FormEvent) => {
     e.preventDefault();
     const amt = parseFloat(expAmount);
@@ -193,10 +162,6 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
   };
 
   const handleExportAccountsCsv = () => {
-    if (!isExecutiveMode) {
-      setPinModalOpen(true);
-      return;
-    }
     const pLabel = PERIODS.find((p) => p.value === period)?.label || period;
     const storeLabel = store === 'all' ? 'All Stores' : outlets.find((o) => o.id === store)?.shortName || store;
 
@@ -249,47 +214,9 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
         subtitle="Sales, cost of goods, operating expenses and net profit."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {/* Super Owner Mode Toggle */}
-            <div className="flex items-center rounded-2xl bg-white p-1 ring-1 ring-brand-100 shadow-sm">
-              <button
-                type="button"
-                onClick={() => {
-                  setIsExecutiveMode(false);
-                  setViewMode((v) => (v === 'audited' ? 'hidden' : 'audited'));
-                }}
-                className={cx(
-                  'flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold transition-all',
-                  !isExecutiveMode
-                    ? 'bg-amber-500 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-                title="Audited / Declared View"
-              >
-                {viewMode === 'hidden' && !isExecutiveMode ? <EyeOff className="size-3.5" /> : <Scale className="size-3.5" />}
-                <span>{viewMode === 'hidden' && !isExecutiveMode ? 'Hidden' : `Audited (${declaredPct}%)`}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (isExecutiveMode) {
-                    setIsExecutiveMode(false);
-                  } else {
-                    setPinModalOpen(true);
-                  }
-                }}
-                className={cx(
-                  'flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold transition-all',
-                  isExecutiveMode
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                )}
-                title="Unlock 100% Real Master Ledger with PIN"
-              >
-                {isExecutiveMode ? <Unlock className="size-3.5" /> : <Lock className="size-3.5" />}
-                <span>{isExecutiveMode ? '100% Real Vault' : 'Super Owner PIN'}</span>
-              </button>
-            </div>
+            <Button variant="secondary" icon={hidden ? Eye : EyeOff} onClick={() => setHidden((h) => !h)}>
+              {hidden ? 'Show figures' : 'Hide figures'}
+            </Button>
 
             <Button
               variant="secondary"
@@ -310,62 +237,6 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
           </div>
         }
       />
-
-      {/* Mode Status Alert Banner & Percentage Toggle */}
-      {!isExecutiveMode ? (
-        <div className="mb-4 rounded-2xl bg-amber-50 p-3.5 text-xs text-amber-950 ring-1 ring-amber-200 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="size-4 shrink-0 text-amber-700" />
-              <span>
-                <strong>Owner Audited Mode Active ({declaredPct}% Basis):</strong> Showing profit and turnover at {declaredPct}% for official viewing. Real values require Super Owner PIN.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPinModalOpen(true)}
-              className="font-bold underline hover:text-amber-950 shrink-0"
-            >
-              Unlock 100% Real Values
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-amber-200/60">
-            <span className="text-[11px] font-bold text-amber-800">Declared Profit %:</span>
-            {[30, 40, 50, 60, 70, 80, 100].map((pct) => (
-              <button
-                key={pct}
-                type="button"
-                onClick={() => setDeclaredPct(pct)}
-                className={cx(
-                  'rounded-lg px-2 py-0.5 text-[11px] font-bold transition-all ring-1',
-                  declaredPct === pct
-                    ? 'bg-amber-700 text-white ring-amber-700'
-                    : 'bg-white text-amber-900 ring-amber-300 hover:bg-amber-100'
-                )}
-              >
-                {pct}%
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 p-3.5 text-xs text-emerald-900 ring-1 ring-emerald-200">
-          <div className="flex items-center gap-2">
-            <Unlock className="size-4 shrink-0 text-emerald-600" />
-            <span>
-              <strong>Super Owner Master Vault Unlocked:</strong> Showing 100% real business figures (True Net Profit: {lkr(displayNetProfit)}).
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setIsExecutiveMode(false)}
-            className="font-bold underline hover:text-emerald-950"
-          >
-            Re-lock to Audited View
-          </button>
-        </div>
-      )}
 
       {/* Filters: Period & Store */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -401,7 +272,7 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
             {secret(displayGrossProfit)}
           </span>
           <span className="text-[11px] font-semibold text-emerald-600 mt-1 block">
-            {isExecutiveMode ? `${displayGrossMargin}% gross margin` : 'Gross margin hidden'}
+            {hidden ? 'Gross margin hidden' : `${displayGrossMargin}% gross margin`}
           </span>
         </div>
 
@@ -712,60 +583,6 @@ export const Accounts: React.FC<{ store: string; setStore: (s: string) => void }
         <p className="text-sm text-slate-600">The expense will be removed from the accounts and the net profit recalculated.</p>
       </Modal>
 
-      {/* Owner PIN Modal */}
-      <Modal
-        open={pinModalOpen}
-        onClose={() => {
-          setPinModalOpen(false);
-          setPinInput('');
-          setPinError(false);
-        }}
-        title="Owner PIN"
-        subtitle="Enter the owner PIN to show sales and profit figures"
-        icon={KeyRound}
-        width="max-w-sm"
-        footer={
-          <>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setPinModalOpen(false);
-                setPinInput('');
-                setPinError(false);
-              }}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" form="pin-form" variant="primary">
-              Show figures
-            </Button>
-          </>
-        }
-      >
-        <form id="pin-form" onSubmit={handlePinSubmit} className="space-y-3">
-          <Field label="Owner PIN" hint="Set in Settings">
-            <input
-              type="password"
-              maxLength={8}
-              value={pinInput}
-              onChange={(e) => {
-                setPinInput(e.target.value);
-                setPinError(false);
-              }}
-              className="field h-12 text-center text-2xl font-bold tracking-widest"
-              placeholder="••••"
-              autoFocus
-              required
-            />
-          </Field>
-
-          {pinError && (
-            <p className="rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-700 ring-1 ring-rose-200">
-              Incorrect PIN. Please try again.
-            </p>
-          )}
-        </form>
-      </Modal>
     </div>
   );
 };

@@ -365,37 +365,9 @@ export const Settings: React.FC = () => {
           <ShortcutsPanel />
         </div>
 
-        {/* Tax & Super Owner Dual-Ledger Settings */}
-        <Panel title="Tax & Super Owner Dual-Ledger Settings" subtitle="Configure profit declaration percentage and Super Owner access PIN">
+        {/* Tax numbers */}
+        <Panel title="Tax Numbers" subtitle="Printed on tax summaries">
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Super Owner PIN" hint="Master PIN to unlock 100% real values (Default: 9999)">
-                <input
-                  type="text"
-                  maxLength={8}
-                  value={f.superOwnerPin ?? '9999'}
-                  onChange={(e) => set('superOwnerPin', e.target.value)}
-                  className="field font-mono font-bold tracking-widest text-base"
-                  placeholder="9999"
-                />
-              </Field>
-
-              <Field label="Default Profit Declaration Basis" hint="Percentage shown on standard Owner/Tax portal (10-100%)">
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min={10}
-                    max={100}
-                    step={5}
-                    value={f.taxReportingPercentage ?? 50}
-                    onChange={(e) => set('taxReportingPercentage', Math.min(100, Math.max(10, parseInt(e.target.value) || 50)))}
-                    className="field font-bold text-base"
-                  />
-                  <span className="text-sm font-bold text-slate-500">%</span>
-                </div>
-              </Field>
-            </div>
-
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Inland Revenue TIN Number" hint="Sri Lanka Taxpayer Identification Number">
                 <input
