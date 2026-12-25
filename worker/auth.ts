@@ -1,4 +1,4 @@
-import { LOGINS } from '../src/data/shops';
+import { FRONT, LOGINS, SUPER } from '../src/data/shops';
 import { HttpError, json, readJson } from './http';
 
 /*
@@ -6,22 +6,20 @@ import { HttpError, json, readJson } from './http';
  * resulting 256-bit key, because password stretching would not fit in the free plan's 10 ms of CPU.
  * That key is as good as a password, so the database keeps only a salted hash of it.
  *
- * There are three logins, each with its own password: the owner and one per shop. A shop's devices
- * stay signed in until the owner changes that shop's password.
+ * Each login has its own password (src/data/shops.ts). The devices of a shop or the warehouse stay signed
+ * in until the admin changes that password. The super admin's password is only theirs to change.
  */
 
 export interface User {
   username: string;
   name: string;
-  role: 'admin' | 'cashier';
+  role: (typeof LOGINS)[number]['role'];
   outletId?: string;
 }
 
+/** Name, role and shop come from LOGINS, not from the table's own columns. */
 interface UserRow {
   username: string;
-  name: string;
-  role: 'admin' | 'cashier';
-  outlet_id: string | null;
   salt: string;
   key_hash: string;
   active: number;
@@ -29,6 +27,7 @@ interface UserRow {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OWNER_SESSION_MS = 30 * DAY_MS;
+const SUPER_SESSION_MS = DAY_MS / 2;
 const SHOP_SESSION_MS = 365 * DAY_MS;
 const WINDOW_MS = 15 * 60 * 1000;
 
@@ -39,7 +38,11 @@ const sha256 = async (s: string) => hex(new Uint8Array(await digest(s)));
 /** Compares hashes of both values, so timing tells nothing about either. */
 const same = async (a: string, b: string) => crypto.subtle.timingSafeEqual(await digest(a), await digest(b));
 
-const toUser = (r: UserRow): User => ({ username: r.username, name: r.name, role: r.role, outletId: r.outlet_id ?? undefined });
+const toUser = (username: string): User => {
+  const l = LOGINS.find((x) => x.username === username);
+  if (!l) throw new HttpError(401, 'Please sign in again');
+  return { username, name: l.name, role: l.role, outletId: 'outletId' in l ? l.outletId : undefined };
+};
 
 /* ---------- Checking what was sent ---------- */
 
@@ -78,7 +81,7 @@ const ipOf = (request: Request) => request.headers.get('CF-Connecting-IP') ?? 'u
 
 const startSession = async (env: Env, user: User) => {
   const token = randomHex(32);
-  const expiresAt = Date.now() + (user.role === 'admin' ? OWNER_SESSION_MS : SHOP_SESSION_MS);
+  const expiresAt = Date.now() + (user.role === 'admin' ? OWNER_SESSION_MS : user.role === 'super' ? SUPER_SESSION_MS : SHOP_SESSION_MS);
   await env.DB.prepare('INSERT INTO sessions (token_hash, username, expires_at) VALUES (?, ?, ?)')
     .bind(await sha256(token), user.username, expiresAt)
     .run();
@@ -96,20 +99,25 @@ export const requireUser = async (request: Request, env: Env): Promise<User> => 
     .bind(await sha256(token), Date.now())
     .first<UserRow>();
   if (!row) throw new HttpError(401, 'Please sign in again');
-  return toUser(row);
+  return toUser(row.username);
 };
 
 export const requireOwner = async (request: Request, env: Env) => {
   const user = await requireUser(request, env);
-  if (user.role !== 'admin') throw new HttpError(403, 'Only the owner can do this');
+  if (user.role !== 'admin') throw new HttpError(403, 'Only the admin can do this');
   return user;
 };
 
 /* ---------- Routes ---------- */
 
-const hasUsers = async (env: Env) => !!(await env.DB.prepare('SELECT 1 FROM users LIMIT 1').first());
+const usernames = async (env: Env) => (await env.DB.prepare('SELECT username FROM users').all<{ username: string }>()).results.map((r) => r.username);
+const hasUsers = async (env: Env) => (await usernames(env)).length > 0;
 
-export const status = async (env: Env) => json({ needsSetup: !(await hasUsers(env)) });
+/** "unset" lists the logins that still need their first password. */
+export const status = async (env: Env) => {
+  const have = await usernames(env);
+  return json({ needsSetup: !have.length, unset: LOGINS.map((l) => l.username).filter((u) => !have.includes(u)) });
+};
 
 const loginOf = (v: unknown) => {
   const found = LOGINS.find((l) => l.username === v);
@@ -117,24 +125,22 @@ const loginOf = (v: unknown) => {
   return found;
 };
 
-/** First visit to a new site: creates the three logins with the starting password. */
+/** The table allows only these two roles; toUser gives the real one. */
+const newUser = async (env: Env, l: (typeof LOGINS)[number], given: string) => {
+  const salt = randomHex(16);
+  return env.DB.prepare(
+    'INSERT OR IGNORE INTO users (username, name, role, outlet_id, salt, key_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).bind(l.username, l.name, l.role === 'admin' ? 'admin' : 'cashier', 'outletId' in l ? l.outletId : null, salt, await sha256(salt + given), Date.now());
+};
+
+/** First visit to a new site: creates the front page's logins with the starting password. */
 export const setup = async (request: Request, env: Env) => {
   const { keys } = await readJson(request);
   if (await hasUsers(env)) throw new HttpError(409, 'The password is already set. Go back and sign in.');
-  const now = Date.now();
-  const rows = await Promise.all(
-    LOGINS.map(async (l) => {
-      const salt = randomHex(16);
-      const given = key((keys as Record<string, unknown> | undefined)?.[l.username]);
-      const outletId = 'outletId' in l ? l.outletId : null;
-      return env.DB.prepare(
-        'INSERT OR IGNORE INTO users (username, name, role, outlet_id, salt, key_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
-      ).bind(l.username, l.name, l.role, outletId, salt, await sha256(salt + given), now);
-    })
-  );
+  const rows = await Promise.all(FRONT.map((l) => newUser(env, l, key((keys as Record<string, unknown> | undefined)?.[l.username]))));
   const [made] = await env.DB.batch(rows);
   if (!made.meta.changes) throw new HttpError(409, 'The password is already set. Go back and sign in.');
-  return json(await startSession(env, { username: LOGINS[0].username, name: LOGINS[0].name, role: 'admin' }));
+  return json(await startSession(env, toUser(LOGINS[0].username)));
 };
 
 /** Checks a password, counting attempts. */
@@ -144,7 +150,7 @@ const checkPassword = async (request: Request, env: Env, username: string, given
   const row = await env.DB.prepare('SELECT * FROM users WHERE username = ? AND active = 1').bind(username).first<UserRow>();
   if (!row || !(await same(await sha256(row.salt + given), row.key_hash))) throw new HttpError(401, 'Wrong password. Please try again.');
   await env.DB.prepare('DELETE FROM login_attempts WHERE key = ?').bind(mine).run();
-  return toUser(row);
+  return toUser(row.username);
 };
 
 export const login = async (request: Request, env: Env) => {
@@ -152,23 +158,39 @@ export const login = async (request: Request, env: Env) => {
   return json(await startSession(env, await checkPassword(request, env, loginOf(body.username).username, key(body.key))));
 };
 
-/** The owner sets a new password for any login, which signs that login out on every device. */
-export const changePassword = async (request: Request, env: Env) => {
-  const owner = await requireOwner(request, env);
-  const body = await readJson(request);
-  const { username } = loginOf(body.username);
-  const next = key(body.key);
-  // A 403, since a 401 would tell the app its session has ended.
-  await checkPassword(request, env, owner.username, key(body.ownerKey)).catch((e) => {
-    throw e instanceof HttpError && e.status === 401 ? new HttpError(403, 'The owner password is wrong') : e;
+/** Checks a password inside another request: a 403, since a 401 would tell the app its session has ended. */
+const confirmPassword = (request: Request, env: Env, username: string, given: string, wrong: string) =>
+  checkPassword(request, env, username, given).catch((e) => {
+    throw e instanceof HttpError && e.status === 401 ? new HttpError(403, wrong) : e;
   });
+
+/** The first password of a login that has none yet, allowed by the admin password. */
+export const firstPassword = async (request: Request, env: Env) => {
+  const body = await readJson(request);
+  const login = loginOf(body.username);
+  const given = key(body.key);
+  await confirmPassword(request, env, LOGINS[0].username, key(body.ownerKey), 'The admin password is wrong');
+  const made = await (await newUser(env, login, given)).run();
+  if (!made.meta.changes) throw new HttpError(409, 'The password is already set. Go back and sign in.');
+  return json(await startSession(env, toUser(login.username)));
+};
+
+/** A new password, which signs that login out on every device. The admin sets any except the super admin's. */
+export const changePassword = async (request: Request, env: Env) => {
+  const me = await requireUser(request, env);
+  const body = await readJson(request);
+  const login = loginOf(body.username);
+  if (me.role === 'super' ? login !== SUPER : me.role !== 'admin' || login === SUPER) throw new HttpError(403, 'You cannot change this password');
+  const next = key(body.key);
+  await confirmPassword(request, env, me.username, key(body.ownerKey), 'Your current password is wrong');
   const salt = randomHex(16);
   await env.DB.batch([
-    env.DB.prepare('UPDATE users SET salt = ?, key_hash = ? WHERE username = ?').bind(salt, await sha256(salt + next), username),
-    env.DB.prepare('DELETE FROM sessions WHERE username = ?').bind(username),
+    await newUser(env, login, next),
+    env.DB.prepare('UPDATE users SET salt = ?, key_hash = ? WHERE username = ?').bind(salt, await sha256(salt + next), login.username),
+    env.DB.prepare('DELETE FROM sessions WHERE username = ?').bind(login.username),
   ]);
-  // The owner's own device stays signed in.
-  return json(username === owner.username ? await startSession(env, owner) : { ok: true });
+  // The device that changed its own password stays signed in.
+  return json(login.username === me.username ? await startSession(env, me) : { ok: true });
 };
 
 export const cleanUp = (env: Env) =>

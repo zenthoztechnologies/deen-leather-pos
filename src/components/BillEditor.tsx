@@ -217,7 +217,7 @@ export const BillEditor: React.FC<{
         tendered,
         customDiscount: toNum(discount) || undefined,
         note: note.trim() || undefined,
-        cashierName: user?.name ?? 'Owner',
+        cashierName: user?.name ?? 'Admin',
       });
       toast(`Bill ${created.invoiceNo} created`);
       onSaved?.(created);

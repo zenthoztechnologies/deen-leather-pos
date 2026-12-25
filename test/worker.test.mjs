@@ -45,9 +45,9 @@ after(async () => {
 
 let owner, till;
 
-test('the starting password creates all three logins, once', async () => {
-  assert.deepEqual((await call('/api/status')).body, { needsSetup: true });
-  const keys = { owner: key('a'), 'deen-leather': key('b'), 'liberty-rexine': key('c') };
+test('the starting password creates the logins of the front page, once', async () => {
+  assert.equal((await call('/api/status')).body.needsSetup, true);
+  const keys = { owner: key('a'), 'deen-leather': key('b'), 'liberty-rexine': key('c'), warehouse: key('d') };
   assert.equal((await call('/api/setup', { body: { keys: { owner: key('a') } } })).status, 400);
   const tries = await Promise.all([call('/api/setup', { body: { keys } }), call('/api/setup', { body: { keys } })]);
   assert.deepEqual(tries.map((r) => r.status).sort(), [200, 409]);
@@ -55,7 +55,7 @@ test('the starting password creates all three logins, once', async () => {
   assert.equal(made.body.user.role, 'admin');
   owner = made.body.token;
   assert.equal((await call('/api/setup', { body: { keys } })).status, 409);
-  assert.deepEqual((await call('/api/status')).body, { needsSetup: false });
+  assert.deepEqual((await call('/api/status')).body, { needsSetup: false, unset: ['super'] });
 });
 
 test('nothing works without signing in', async () => {
@@ -112,6 +112,23 @@ test('a cashier cannot send owner changes', async () => {
   const r = (await call('/api/sync', { token: till, body: { epoch: 1, cursor: 2, events } })).body;
   assert.deepEqual(r.rejected, ['x1', 'x2', 'x4']);
   assert.deepEqual(r.events.map((e) => e.id), ['x3']);
+});
+
+test('the warehouse changes only its own stock', async () => {
+  const { token, user } = (await call('/api/login', { body: { username: 'warehouse', key: key('d') } })).body;
+  assert.deepEqual([user.role, user.outletId], ['warehouse', 'store-warehouse']);
+  const grn = { outletId: 'store-warehouse', poId: 'po1', paid: 0 };
+  const events = [
+    event('w1', { type: 'stock', outletId: 'store-kcc', set: 9 }),
+    event('w2', { type: 'transfer', from: 'store-kcc', to: 'store-warehouse' }),
+    event('w3', { type: 'receiveGoods', grn: { ...grn, paid: 500 } }),
+    event('w4', { type: 'receiveGoods', grn: { ...grn, poId: undefined } }),
+    event('w5', { type: 'addOrder' }),
+    event('w6', { type: 'settings', patch: { paperWidth: '58mm' } }),
+  ];
+  const r = (await call('/api/sync', { token, body: { epoch: 1, cursor: 0, events } })).body;
+  assert.deepEqual(r.rejected, ['w1', 'w2', 'w3', 'w4', 'w5', 'w6']);
+  assert.equal((await call('/api/stock/link', { token })).status, 403);
 });
 
 test('photos go to Google Drive and only JPEGs are taken', async () => {
@@ -402,4 +419,40 @@ test('the stock page opens with its link alone, and only current figures replace
   assert.notEqual(fresh, link);
   assert.equal((await view(link)).status, 403);
   assert.equal((await view(fresh)).status, 200);
+});
+
+test('the warehouse may count, send and receive its own stock', async () => {
+  const { token } = (await call('/api/login', { ip: '4.4.4.4', body: { username: 'warehouse', key: key('d') } })).body;
+  const { epoch, cursor } = (await call('/api/sync', { token, body: {} })).body;
+  const at = 'store-warehouse';
+  const events = [
+    event('ok1', { type: 'stock', outletId: at, set: 9 }),
+    event('ok2', { type: 'transfer', from: at, to: 'store-kcc' }),
+    event('ok3', { type: 'receiveGoods', grn: { outletId: at, poId: 'po1', paid: 0 } }),
+  ];
+  assert.deepEqual((await call('/api/sync', { token, body: { epoch, cursor, events } })).body.rejected, []);
+});
+
+test('the super admin has a password the admin allows once and cannot change after', async () => {
+  const ip = '5.5.5.5';
+  const owner = (await call('/api/login', { ip, body: { username: 'owner', key: key('9') } })).body.token;
+  const first = (ownerKey, k) => call('/api/first-password', { ip, body: { username: 'super', ownerKey, key: key(k) } });
+  assert.equal((await call('/api/login', { ip, body: { username: 'super', key: key('1') } })).status, 401);
+  assert.equal((await call('/api/password', { ip, token: owner, body: { username: 'super', ownerKey: key('9'), key: key('2') } })).status, 403);
+  assert.equal((await first(key('8'), '1')).status, 403);
+  const made = await first(key('9'), '1');
+  assert.equal(made.body.user.role, 'super');
+  assert.equal((await first(key('9'), '2')).status, 409);
+  assert.deepEqual((await call('/api/status')).body.unset, []);
+
+  const { token } = made.body;
+  const change = (username) => call('/api/password', { ip, token, body: { username, ownerKey: key('1'), key: key('3') } });
+  assert.equal((await change('owner')).status, 403);
+  assert.equal((await call('/api/stock/link', { token })).status, 403);
+  const { epoch, cursor } = (await call('/api/sync', { token, body: {} })).body;
+  const events = [event('s1', { type: 'settings', patch: { tinNumber: '1' } }), event('s2', { type: 'settings', patch: { currency: 'X' } }), event('s3', { type: 'deleteOrder' })];
+  assert.deepEqual((await call('/api/sync', { token, body: { epoch, cursor, events } })).body.rejected, ['s2', 's3']);
+  const changed = await change('super');
+  assert.equal((await call('/api/sync', { token, body: {} })).status, 401);
+  assert.equal((await call('/api/sync', { token: changed.body.token, body: {} })).status, 200);
 });

@@ -183,7 +183,7 @@ export const PrinterPanel: React.FC<{ receipt: ReceiptOptions; onReceiptChange: 
             onChange={(role) => set(role === 'owner' ? { role, cashDrawer: false } : { role })}
             options={[
               { value: 'counter', label: 'Shop counter' },
-              { value: 'owner', label: 'Owner device' },
+              { value: 'owner', label: 'Admin device' },
             ]}
           />
         </Field>

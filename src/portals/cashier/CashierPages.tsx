@@ -331,7 +331,7 @@ export const ShiftPage: React.FC = () => {
             {diff === 0 ? 'Drawer balances exactly.' : diff > 0 ? `${lkr(diff)} more than expected.` : `${lkr(-diff)} short of expected.`}
           </div>
         )}
-        <p className="mt-4 text-xs text-slate-500">Once closed, the till locks until the next shift is opened. The owner sees this cash-up in their reports.</p>
+        <p className="mt-4 text-xs text-slate-500">Once closed, the till locks until the next shift is opened. The admin sees this cash-up in their reports.</p>
       </Modal>
     </div>
   );

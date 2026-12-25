@@ -32,7 +32,7 @@ export const putStockView = async (request: Request, env: Env) => {
 export const getStockView = async (request: Request, env: Env) => {
   const key = request.headers.get('X-Stock-Key') ?? '';
   const row = /^[0-9a-f]{32}$/.test(key) ? await env.DB.prepare('SELECT data FROM stock_page WHERE key = ?').bind(key).first<{ data: string | null }>() : null;
-  if (!row) throw new HttpError(403, 'This link does not work any more. Ask the owner for the new one.');
+  if (!row) throw new HttpError(403, 'This link does not work any more. Ask the admin for the new one.');
   return jsonText(row.data ?? '{"places":[],"products":[],"moves":[]}');
 };
 

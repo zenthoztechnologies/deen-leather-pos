@@ -1,21 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, LayoutDashboard, Lock, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, LayoutDashboard, Lock, ShoppingBag, Warehouse } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { LOGOS } from '../data/logos';
-import { LOGINS, type Login as LoginInfo } from '../data/shops';
-import { chooseStartingPassword, needsSetup, openShop, passwordProblem, signIn } from '../lib/auth';
+import { FRONT, SUPER, type Login as LoginInfo } from '../data/shops';
+import { chooseFirstPassword, chooseStartingPassword, openShop, siteStatus, passwordProblem, signIn } from '../lib/auth';
 import { Button, cx, Logo } from '../components/ui';
 
-const [OWNER, ...SHOPS] = LOGINS;
+const [ADMIN, ...PLACES] = FRONT;
+const TILES = [...PLACES, ADMIN];
+const ICONS = { warehouse: Warehouse, owner: LayoutDashboard };
 
-/** Three logins: click a shop's logo to open its till, or the owner portal. */
-export const Login: React.FC = () => {
+/** Four boxes: a shop's till, the warehouse or the admin portal. At /super, only the super admin's password. */
+export const Login: React.FC<{ superPage?: boolean }> = ({ superPage = false }) => {
   const { notice } = useAuth();
-  // The login whose password is being asked for; null shows all three.
-  const [asking, setAsking] = useState<LoginInfo | null>(null);
+  // The login whose password is being asked for; null shows all four.
+  const [asking, setAsking] = useState<LoginInfo | null>(superPage ? SUPER : null);
   // A new site: the starting password has to be chosen before anything else.
   const [setup, setSetup] = useState(false);
-  useEffect(() => void needsSetup().then(setSetup, () => {}), []);
+  const [unset, setUnset] = useState<string[]>([]);
+  useEffect(
+    () =>
+      void siteStatus().then(
+        (s) => {
+          setSetup(s.needsSetup);
+          setUnset(s.unset);
+        },
+        () => {}
+      ),
+    []
+  );
+  const first = !setup && !!asking && unset.includes(asking.username);
 
   return (
     <div className="relative flex min-h-dvh items-center justify-center overflow-clip p-4">
@@ -37,7 +51,7 @@ export const Login: React.FC = () => {
           <div className="mt-8 grid max-w-md grid-cols-2 gap-3">
             {[
               { icon: ShoppingBag, title: 'Counter Till', text: 'Fast cuts, measurement conversions & receipts' },
-              { icon: BarChart3, title: 'Owner Portal', text: 'Multi-store sales, pending bills & inventory' },
+              { icon: BarChart3, title: 'Admin Portal', text: 'Multi-store sales, pending bills & inventory' },
             ].map(({ icon: Icon, title, text }) => (
               <div key={title} className="tile rounded-2xl p-4">
                 <div className="mb-2 flex size-9 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
@@ -55,27 +69,39 @@ export const Login: React.FC = () => {
             <Logo subtitle="Materials & Upholstery" />
           </div>
           {setup || asking ? (
-            <PasswordForm key={setup ? 'setup' : 'ask'} setup={setup} login={asking ?? OWNER} onBack={() => setAsking(null)} />
+            <PasswordForm
+              key={`${setup}${first}${asking?.username}`}
+              setup={setup}
+              first={first}
+              login={setup ? ADMIN : asking!}
+              onBack={superPage ? undefined : () => setAsking(null)}
+            />
           ) : (
             <>
-              <h2 className="text-2xl font-bold tracking-tight text-slate-900">Choose your shop</h2>
+              <h2 className="text-2xl font-bold tracking-tight text-slate-900">Where are you working?</h2>
               {notice && <p className="mt-1 text-sm text-slate-500">{notice}</p>}
               <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4">
-                {SHOPS.map((s) => (
+                {TILES.map((s) => {
+                  const Icon = ICONS[s.username as keyof typeof ICONS];
+                  return (
                   <button
                     key={s.username}
                     type="button"
-                    onClick={() => openShop(s.username) || setAsking(s)}
+                    onClick={() => (s !== ADMIN && openShop(s.username)) || setAsking(s)}
                     className="tile rounded-3xl p-3 text-center transition-transform hover:-translate-y-0.5 active:translate-y-0"
                   >
-                    <img src={LOGOS[s.username]} alt="" className="aspect-square w-full rounded-2xl object-cover" />
+                    {Icon ? (
+                      <span className="flex aspect-square w-full items-center justify-center rounded-2xl bg-gradient-to-br from-amber-600 to-brand-800 text-white">
+                        <Icon className="size-14" strokeWidth={1.5} />
+                      </span>
+                    ) : (
+                      <img src={LOGOS[s.username as keyof typeof LOGOS]} alt="" className="aspect-square w-full rounded-2xl object-cover" />
+                    )}
                     <span className="mt-3 block text-sm font-bold text-slate-900">{s.name}</span>
                   </button>
-                ))}
+                  );
+                })}
               </div>
-              <Button size="lg" icon={LayoutDashboard} className="mt-4 w-full" onClick={() => setAsking(OWNER)}>
-                Owner
-              </Button>
             </>
           )}
 
@@ -85,7 +111,9 @@ export const Login: React.FC = () => {
   );
 };
 
-const PasswordForm: React.FC<{ setup: boolean; login: LoginInfo; onBack: () => void }> = ({ setup, login, onBack }) => {
+const PasswordForm: React.FC<{ setup: boolean; first: boolean; login: LoginInfo; onBack?: () => void }> = ({ setup, first, login, onBack }) => {
+  const choosing = setup || first;
+  const [admin, setAdmin] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [show, setShow] = useState(false);
@@ -94,12 +122,13 @@ const PasswordForm: React.FC<{ setup: boolean; login: LoginInfo; onBack: () => v
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const problem = setup ? passwordProblem(password) ?? (password !== again ? 'The two passwords are different' : null) : null;
+    const problem = choosing ? passwordProblem(password) ?? (password !== again ? 'The two passwords are different' : null) : null;
     if (problem) return setError(problem);
     setBusy(true);
     setError('');
     try {
       if (setup) await chooseStartingPassword(password);
+      else if (first) await chooseFirstPassword(login.username, admin, password);
       else await signIn(login.username, password);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not sign in');
@@ -115,7 +144,7 @@ const PasswordForm: React.FC<{ setup: boolean; login: LoginInfo; onBack: () => v
         <input
           autoFocus={first}
           type={show ? 'text' : 'password'}
-          autoComplete={setup ? 'new-password' : 'current-password'}
+          autoComplete={choosing && set !== setAdmin ? 'new-password' : 'current-password'}
           value={value}
           onChange={(e) => {
             set(e.target.value);
@@ -139,7 +168,7 @@ const PasswordForm: React.FC<{ setup: boolean; login: LoginInfo; onBack: () => v
 
   return (
     <>
-      {!setup && (
+      {!setup && onBack && (
         <button type="button" onClick={onBack} className="mb-4 flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-brand-700">
           <ArrowLeft className="size-3.5" />
           Back
@@ -150,21 +179,24 @@ const PasswordForm: React.FC<{ setup: boolean; login: LoginInfo; onBack: () => v
       </h2>
       <p className="mt-1 text-sm text-slate-500">
         {setup
-          ? 'It works for all three logins: Owner, Deen Leather and Liberty Rexine. You can change each one in Settings.'
-          : login.role === 'admin'
-          ? 'Enter the owner password.'
-          : 'Enter the shop password. This device will remember it.'}
+          ? 'It works for Admin, Deen Leather, Liberty Rexine and Warehouse. You can change each one in Settings.'
+          : first
+          ? 'This login has no password yet. Confirm with the admin password, then choose one.'
+          : login.role === 'admin' || login.role === 'super'
+          ? 'Enter the password.'
+          : 'Enter the password. This device will remember it.'}
       </p>
       <form onSubmit={submit} className="mt-6 space-y-4">
         {/* Lets password managers save this as one login. */}
         <input type="text" autoComplete="username" value={login.username} readOnly hidden />
-        {field('Password', password, setPassword, true)}
-        {setup && field('Password again', again, setAgain, false)}
+        {first && field('Admin password', admin, setAdmin, true)}
+        {field(first ? `New password for ${login.name}` : 'Password', password, setPassword, !first)}
+        {choosing && field('Password again', again, setAgain, false)}
         {error && (
           <p className="animate-fade rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 ring-1 ring-rose-200/70">{error}</p>
         )}
-        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!password || busy}>
-          {busy ? 'Checking...' : setup ? 'Save password' : 'Open'}
+        <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!password || (first && !admin) || busy}>
+          {busy ? 'Checking...' : choosing ? 'Save password' : 'Open'}
           <ArrowRight className="size-4" />
         </Button>
       </form>

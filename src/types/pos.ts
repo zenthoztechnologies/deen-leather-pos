@@ -414,7 +414,7 @@ export interface StoreData {
   settings: Settings;
 }
 
-export type Role = 'cashier' | 'admin';
+export type Role = 'cashier' | 'admin' | 'warehouse' | 'super';
 
 export interface SessionUser {
   username: string;

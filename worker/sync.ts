@@ -32,13 +32,24 @@ const CASHIER_ACTIONS = new Set([
   'upsertProduct',
   'savePaper',
 ]);
-const CASHIER_SETTINGS = new Set(['paperWidth', 'autoPrint']);
+/** Settings each login may change; the admin may change all. */
+const SETTINGS: Partial<Record<User['role'], string[]>> = { cashier: ['paperWidth', 'autoPrint'], super: ['tinNumber', 'vatNumber'] };
+
+/** The warehouse changes its own stock: counts, sending to a shop, and deliveries that were ordered for it. */
+const warehouseMay = (user: User, a: Record<string, unknown>) => {
+  if (a.type === 'stock') return a.outletId === user.outletId;
+  if (a.type === 'transfer') return a.from === user.outletId;
+  const grn = a.type === 'receiveGoods' ? (a.grn as Record<string, unknown> | null) : null;
+  return !!grn && grn.outletId === user.outletId && !!grn.poId && grn.paid === 0;
+};
 
 const allowed = (user: User, action: Record<string, unknown>) => {
   if (typeof action.type !== 'string' || action.type === 'hydrate') return false;
-  if (user.role === 'admin' || CASHIER_ACTIONS.has(action.type)) return true;
+  if (user.role === 'admin') return true;
+  if (user.role === 'cashier' && CASHIER_ACTIONS.has(action.type)) return true;
+  if (user.role === 'warehouse') return warehouseMay(user, action);
   const patch = action.type === 'settings' ? action.patch : undefined;
-  return !!patch && typeof patch === 'object' && Object.keys(patch).every((k) => CASHIER_SETTINGS.has(k));
+  return !!patch && typeof patch === 'object' && Object.keys(patch).every((k) => !!SETTINGS[user.role]?.includes(k));
 };
 
 export const readSnapshot = async (env: Env, epoch: number) => {

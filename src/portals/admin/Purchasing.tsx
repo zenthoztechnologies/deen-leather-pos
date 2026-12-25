@@ -110,11 +110,12 @@ interface DraftLine {
   receivedSoFar?: number;
 }
 
-const LineRow: React.FC<{ line: DraftLine; onChange: (l: DraftLine) => void; onRemove?: () => void; qtyLabel: string }> = ({
+const LineRow: React.FC<{ line: DraftLine; onChange: (l: DraftLine) => void; onRemove?: () => void; qtyLabel: string; noCost?: boolean }> = ({
   line,
   onChange,
   onRemove,
   qtyLabel,
+  noCost,
 }) => (
   <div className="rounded-2xl bg-white/70 p-3 ring-1 ring-brand-100">
     <div className="flex items-start justify-between gap-2">
@@ -135,13 +136,13 @@ const LineRow: React.FC<{ line: DraftLine; onChange: (l: DraftLine) => void; onR
         </span>
         <input type="number" step="any" min="0" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} className="field h-10 font-bold" />
       </label>
-      <label className="block">
+      {!noCost && <><label className="block">
         <span className="mb-1 block text-[11px] font-semibold text-slate-500">Unit cost (LKR)</span>
         <input type="number" step="any" min="0" value={line.unitCost} onChange={(e) => onChange({ ...line, unitCost: e.target.value })} className="field h-10" />
       </label>
       <div className="pb-2 text-right text-sm font-bold whitespace-nowrap text-slate-900 tabular-nums">
         {lkr(round2(parseNum(line.qty) * parseNum(line.unitCost)))}
-      </div>
+      </div></>}
     </div>
   </div>
 );
@@ -189,7 +190,7 @@ const PoEditor: React.FC<{ po: PurchaseOrder | null; onClose: () => void }> = ({
         .map((l) => ({ productId: l.productId, name: l.name, unit: l.unit, qtyOrdered: parseNum(l.qty), qtyReceived: 0, unitCost: parseNum(l.unitCost) })),
       expectedDate: expectedDate || undefined,
       notes: notes.trim() || undefined,
-      createdBy: po?.createdBy ?? user?.name ?? 'Owner',
+      createdBy: po?.createdBy ?? user?.name ?? 'Admin',
     });
     toast(status === 'ordered' ? `${saved.poNo} marked as ordered` : `${saved.poNo} saved as draft`);
     onClose();
@@ -276,7 +277,8 @@ const PoEditor: React.FC<{ po: PurchaseOrder | null; onClose: () => void }> = ({
 
 /* ---------- Receive goods (against a PO, or a delivery without one) ---------- */
 
-const ReceiveModal: React.FC<{ po: PurchaseOrder | null; onClose: () => void; onDone: (g: GoodsReceipt) => void }> = ({ po, onClose, onDone }) => {
+/** noCost: for the warehouse staff, who confirm what arrived at the ordered cost; the admin settles the payment. */
+export const ReceiveModal: React.FC<{ po: PurchaseOrder | null; noCost?: boolean; onClose: () => void; onDone: (g: GoodsReceipt) => void }> = ({ po, noCost, onClose, onDone }) => {
   const { suppliers, outlets } = useStore();
   const { receiveGoods } = useActions();
   const { user } = useAuth();
@@ -325,7 +327,7 @@ const ReceiveModal: React.FC<{ po: PurchaseOrder | null; onClose: () => void; on
       paid: paidNum,
       supplierBillNo: billNo.trim() || undefined,
       notes: notes.trim() || undefined,
-      receivedBy: user?.name ?? 'Owner',
+      receivedBy: user?.name ?? 'Admin',
     });
     onDone(grn);
   };
@@ -340,7 +342,7 @@ const ReceiveModal: React.FC<{ po: PurchaseOrder | null; onClose: () => void; on
       width="max-w-2xl"
       footer={
         <>
-          <span className="mr-auto text-sm font-bold text-slate-900">Total {lkr(total)}</span>
+          {!noCost && <span className="mr-auto text-sm font-bold text-slate-900">Total {lkr(total)}</span>}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -378,7 +380,7 @@ const ReceiveModal: React.FC<{ po: PurchaseOrder | null; onClose: () => void; on
         {po && (
           <p className="rounded-xl bg-brand-50/70 px-3 py-2 text-xs text-slate-600 ring-1 ring-brand-100">
             Stock will be added at <strong className="text-slate-800">{outlet?.shortName}</strong>. Change a quantity if the delivery was
-            short, or a cost if the invoice price differs from the order.
+            short{noCost ? '.' : ', or a cost if the invoice price differs from the order.'}
           </p>
         )}
 
@@ -399,6 +401,7 @@ const ReceiveModal: React.FC<{ po: PurchaseOrder | null; onClose: () => void; on
               key={l.productId}
               line={l}
               qtyLabel="Received"
+              noCost={noCost}
               onChange={(nl) => setLines((ls) => ls.map((x, j) => (j === i ? nl : x)))}
               onRemove={po ? undefined : () => setLines((ls) => ls.filter((_, j) => j !== i))}
             />
@@ -410,18 +413,18 @@ const ReceiveModal: React.FC<{ po: PurchaseOrder | null; onClose: () => void; on
           <Field label="Supplier invoice no." hint="Optional">
             <input value={billNo} onChange={(e) => setBillNo(e.target.value)} className="field font-mono" placeholder="e.g. RT-INV-9921" />
           </Field>
-          <Field label="Paid now (LKR)" hint="Rest is owed">
+          {!noCost && <Field label="Paid now (LKR)" hint="Rest is owed">
             <input type="number" step="any" min="0" value={paid} onChange={(e) => setPaid(e.target.value)} className="field" />
-          </Field>
+          </Field>}
           <Field label="Notes" hint="Optional">
             <input value={notes} onChange={(e) => setNotes(e.target.value)} className="field" placeholder="e.g. 1 roll damaged" />
           </Field>
         </div>
 
-        <p className="text-xs text-slate-500">
+        {!noCost && <p className="text-xs text-slate-500">
           Cost prices update to the weighted average of stock on hand and this delivery, and{' '}
           {lkr(Math.max(0, round2(total - paidNum)))} is added to what you owe {supplier?.name ?? 'the supplier'}.
-        </p>
+        </p>}
         {problem && (lines.length > 0 || !po) && <p className="text-xs font-semibold text-rose-600">{problem}</p>}
       </div>
     </Modal>
@@ -571,7 +574,7 @@ export const Purchasing: React.FC = () => {
           qtyReceived: 0,
           unitCost: r.p.costPrice,
         })),
-        createdBy: user?.name ?? 'Owner',
+        createdBy: user?.name ?? 'Admin',
       });
       created.push(po.poNo);
     }

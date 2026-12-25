@@ -7,5 +7,8 @@
 /stock
   X-Robots-Tag: noindex
 
+/super
+  X-Robots-Tag: noindex
+
 /sw.js
   Cache-Control: no-cache

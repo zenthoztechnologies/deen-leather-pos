@@ -1,8 +1,8 @@
-import { LOGINS } from '../data/shops';
+import { FRONT, LOGINS, SUPER } from '../data/shops';
 import type { SessionUser } from '../types/pos';
 
 /*
- * Sign-in: one login for the owner and one for each shop (src/data/shops.ts). Passwords are checked by
+ * Sign-in (the logins are in src/data/shops.ts). Passwords are checked by
  * the server; they are never in the app or sent anywhere. A shop's password is asked once per device,
  * and from then on that shop opens with a click.
  *
@@ -111,7 +111,7 @@ export const api = async <T>(path: string, init: RequestInit = {}): Promise<T> =
   // The password was changed, or the session is too old.
   if (error.status === 401 && sentToken && sentToken === session?.token) {
     if (session.user.role === 'admin') localStorage.removeItem(OFFLINE_KEY);
-    else rememberShop(session.user.username, null);
+    else if (session.user.role !== 'super') rememberShop(session.user.username, null);
     setSession(null, 'The password was changed or has expired. Please sign in again.');
   }
   throw error;
@@ -193,31 +193,42 @@ export const signIn = async (username: string, password: string) => {
     if (!navigator.onLine) throw new TypeError('offline');
     next = await post<Session>('/api/login', { username, key: serverKey }, 10_000);
     if (username === OWNER) await lockOffline(next, offlineKey);
-    else rememberShop(username, next);
+    // The super admin's password is asked every time.
+    else if (username !== SUPER.username) rememberShop(username, next);
   } catch (e) {
     if (e instanceof ApiError && e.status < 500) throw e;
-    if (username !== OWNER) throw new Error('No internet. Connect once to open this shop on this device.');
+    if (username !== OWNER) throw new Error('No internet. Connect and try again.');
     next = await unlockOffline(offlineKey);
   }
   setSession(next);
 };
 
-export const needsSetup = async () => (await api<{ needsSetup: boolean }>('/api/status')).needsSetup;
+/** "unset": logins that still need their first password. */
+export const siteStatus = () => api<{ needsSetup: boolean; unset: string[] }>('/api/status');
 
-/** First visit to a new site: sets the starting password of all three logins and signs in as the owner. */
+/** The first password of a login that has none yet, allowed by the admin password. */
+export const chooseFirstPassword = async (username: string, ownerPassword: string, password: string) => {
+  const [owner, next] = await Promise.all([deriveKeys(OWNER, ownerPassword), deriveKeys(username, password)]);
+  const made = await post<Session>('/api/first-password', { username, ownerKey: owner.serverKey, key: next.serverKey });
+  if (username !== SUPER.username) rememberShop(username, made);
+  setSession(made);
+};
+
+/** First visit to a new site: sets the starting password of the front page's logins and signs in as the admin. */
 export const chooseStartingPassword = async (password: string) => {
-  const derived = await Promise.all(LOGINS.map((l) => deriveKeys(l.username, password)));
-  const next = await post<Session>('/api/setup', { keys: Object.fromEntries(LOGINS.map((l, i) => [l.username, derived[i].serverKey])) });
+  const derived = await Promise.all(FRONT.map((l) => deriveKeys(l.username, password)));
+  const next = await post<Session>('/api/setup', { keys: Object.fromEntries(FRONT.map((l, i) => [l.username, derived[i].serverKey])) });
   await lockOffline(next, derived[0].offlineKey);
   setSession(next);
 };
 
 /** Signs that login out on every device, so it also locks a lost one. */
-export const changePassword = async (username: string, ownerPassword: string, password: string) => {
-  const [owner, next] = await Promise.all([deriveKeys(OWNER, ownerPassword), deriveKeys(username, password)]);
-  const reply = await post<Session>('/api/password', { username, ownerKey: owner.serverKey, key: next.serverKey });
-  if (username !== OWNER) return;
-  await lockOffline(reply, next.offlineKey);
+export const changePassword = async (username: string, myPassword: string, password: string) => {
+  const me = currentUser()?.username ?? OWNER;
+  const [mine, next] = await Promise.all([deriveKeys(me, myPassword), deriveKeys(username, password)]);
+  const reply = await post<Session>('/api/password', { username, ownerKey: mine.serverKey, key: next.serverKey });
+  if (username !== me) return;
+  if (username === OWNER) await lockOffline(reply, next.offlineKey);
   setSession(reply);
 };
 

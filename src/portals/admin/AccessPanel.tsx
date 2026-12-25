@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { CloudUpload, KeyRound } from 'lucide-react';
-import { LOGINS, type Login } from '../../data/shops';
+import { FRONT, type Login } from '../../data/shops';
 import { backUpNow, changePassword, passwordProblem, storageStatus, type StorageStatus } from '../../lib/auth';
+import { useAuth } from '../../context/AuthContext';
 import { dateTime } from '../../lib/format';
 import { Badge, Button, Field, Modal, Panel, useToast } from '../../components/ui';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 
-/** The three logins and their passwords. Changing one needs the internet. */
-export const AccessPanel: React.FC = () => {
+/** Logins and their passwords. Changing one needs the internet. */
+export const AccessPanel: React.FC<{ logins?: readonly Login[] }> = ({ logins = FRONT }) => {
   const [changing, setChanging] = useState<Login | null>(null);
   return (
     <Panel title="Logins & Passwords">
       <div className="space-y-2">
-        {LOGINS.map((l) => (
+        {logins.map((l) => (
           <div key={l.username} className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/50 p-3 ring-1 ring-brand-100">
             <div className="min-w-0 flex-1 text-sm font-semibold text-slate-800">{l.name}</div>
             <Button size="sm" icon={KeyRound} onClick={() => setChanging(l)}>
@@ -32,7 +33,7 @@ const PasswordForm: React.FC<{ login: Login; onClose: () => void }> = ({ login, 
   const [f, setF] = useState({ owner: '', next: '', again: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const isOwner = login.role === 'admin';
+  const isMine = login.username === useAuth().user?.username;
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,7 +55,7 @@ const PasswordForm: React.FC<{ login: Login; onClose: () => void }> = ({ login, 
       <form onSubmit={save} className="space-y-4">
         {(
           [
-            ['owner', isOwner ? 'Current password' : 'Owner password', 'current-password'],
+            ['owner', isMine ? 'Current password' : 'Admin password', 'current-password'],
             ['next', `New ${login.name} password`, 'new-password'],
             ['again', 'New password again', 'new-password'],
           ] as const
@@ -74,7 +75,7 @@ const PasswordForm: React.FC<{ login: Login; onClose: () => void }> = ({ login, 
           </Field>
         ))}
         <p className="text-xs text-slate-500">
-          {isOwner ? 'Other devices signed in as the owner will be signed out.' : `Every ${login.name} device will ask for the new password.`}
+          {isMine ? 'Your other devices will be signed out.' : `Every ${login.name} device will ask for the new password.`}
         </p>
         {error && <p className="text-sm font-semibold text-rose-600">{error}</p>}
         <div className="flex justify-end gap-2">

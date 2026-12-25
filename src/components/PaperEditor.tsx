@@ -129,7 +129,7 @@ export const PaperEditor: React.FC<{
         tendered: 0,
         customDiscount: toNum(discount) || undefined,
         note: text(note),
-        cashierName: user?.name ?? 'Owner',
+        cashierName: user?.name ?? 'Admin',
       });
     const saved = savePaper({
       status: invoice ? 'unpaid' : 'open',

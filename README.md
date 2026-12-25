@@ -1,6 +1,6 @@
 # Leather House POS
 
-Point of sale for Leather House and its two shops, Deen Leather and Liberty Rexine: tills, owner portal, stock, purchasing, customer credit and reports.
+Point of sale for Leather House and its two shops, Deen Leather and Liberty Rexine: tills, warehouse and admin portals, stock, purchasing, customer credit and reports.
 It keeps working without internet and syncs when the connection is back.
 
 - **App**: React + Vite, in `src/`
@@ -48,7 +48,7 @@ Free (15 GB, shared with the account's Gmail) and needs no card. Use the shop's 
 5. In Cloudflare, Workers & Pages > deen-leather-pos > Settings > Variables and Secrets, add as type **Secret**:
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
 
-The owner's **Drive** tab shows these files and can add, rename, move and delete them. Folders marked System are made by the
+The admin's **Drive** tab shows these files and can add, rename, move and delete them. Folders marked System are made by the
 app. Every settled bill is saved by itself as a document: under `Customer bills` for a saved customer, otherwise under
 `Invoices` by month. Exported reports go to `Reports`. Files added directly in Google Drive do not show in the tab, since the
 app only reaches what it made.
@@ -74,12 +74,17 @@ starting data and the `set-N-changes-*.json` files are every change after it, in
 
 ## Sign-in
 
-- There are three logins (`src/data/shops.ts`): Owner, Deen Leather and Liberty Rexine. The first visit sets one starting
-  password for all three. The owner changes each one in Settings > Logins & Passwords.
-- A shop's password is asked once per device; after that its logo opens the till with one click, also without internet.
+- The front page has four logins (`src/data/shops.ts`): Deen Leather, Liberty Rexine, Warehouse and Admin. The first visit sets one
+  starting password for all four. The admin changes each one in Settings > Logins & Passwords.
+- The tax pages are at `/super`, which the front page does not link to. The super admin's password is chosen there on the first
+  visit (the admin password allows it once) and only changed there. Tax figures are the recorded sales and expenses.
+- The warehouse login counts its stock, sends it to the shops and receives deliveries ordered for it. It shows no costs.
+- A shop's or the warehouse's password is asked once per device; after that its box opens with one click, also without internet.
   Changing the shop's password locks all its devices, for example when one is lost.
-- The owner can sign in without internet for 30 days on a device that has signed in online.
+- The admin can sign in without internet for 30 days on a device that has signed in online.
 - Passwords never leave the browser. It derives a key from the password and the server stores only a salted hash of that key.
-- Forgot the owner password: `npx wrangler d1 execute DB --remote --command "DELETE FROM sessions; DELETE FROM users"`, then open
+- Forgot the super admin password: `npx wrangler d1 execute DB --remote --command "DELETE FROM users WHERE username = 'super'"`, then
+  open `/super` and choose a new one.
+- Forgot the admin password: `npx wrangler d1 execute DB --remote --command "DELETE FROM sessions; DELETE FROM users"`, then open
   the site at once and choose a new starting password. Shop data is not touched.
 - Anyone who can open a till's browser tools can read the shop data saved on that device, so protect the Windows login too.

@@ -976,7 +976,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         let res: SyncResponse = await postSync(request());
         // First time ever: what is on the owner's device becomes the shared starting point.
         if (res.needSnapshot) {
-          if (currentUser()?.role !== 'admin') throw new Error('The owner needs to sign in first to set up the shop');
+          if (currentUser()?.role !== 'admin') throw new Error('The admin needs to sign in first to set up the shop');
           await postSnapshot(stateRef.current, 0);
           res = await postSync(request());
         }
@@ -1007,6 +1007,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // Changes made on this device while the request was out stay queued.
         const outbox = getOutbox().filter((e) => !confirmed.has(e.id));
         setOutbox(outbox);
+        // This device's own changes are on screen already, except the record of the stock they moved.
+        if (base!.moves[0]?.id !== stateRef.current.moves[0]?.id) changed = true;
         if (changed) applyAction({ type: 'hydrate', data: replay(base!, outbox) });
         const lastSync = new Date().toISOString();
         setMeta({ lastSync });

@@ -156,7 +156,7 @@ export const Accounts: React.FC = () => {
       description: expDesc.trim(),
       voucherNo: expVoucher.trim() || undefined,
       date: new Date(expDate).toISOString(),
-      recordedBy: user?.name || 'Owner',
+      recordedBy: user?.name || 'Admin',
     });
 
     toast(`Expense of ${lkr(amt)} recorded for ${expCategory}`);

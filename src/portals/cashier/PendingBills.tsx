@@ -243,7 +243,7 @@ export const PendingBills: React.FC<{ onStartSale?: () => void; outletId?: strin
                   </Badge>
                   {o.source === 'remote_owner' && (
                     <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 ring-1 ring-sky-200">
-                      Added by Owner from Home
+                      Added by Admin
                     </span>
                   )}
                   <span className="text-xs text-slate-400">· {getOutletName(o.outletId)}</span>

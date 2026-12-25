@@ -9,6 +9,12 @@ import { syncNow, useSyncStatus } from './lib/sync';
 // Each role only downloads the code for its own portal.
 const CashierPortal = lazy(() => import('./portals/cashier/CashierPortal'));
 const AdminPortal = lazy(() => import('./portals/admin/AdminPortal'));
+const WarehousePortal = lazy(() => import('./portals/WarehousePortal'));
+const SuperPortal = lazy(() => import('./portals/SuperPortal'));
+const PORTALS = { cashier: CashierPortal, admin: AdminPortal, warehouse: WarehousePortal, super: SuperPortal };
+
+/** The tax pages are only here, and nothing else is. */
+const superPage = window.location.pathname.replace(/\/$/, '') === '/super';
 
 const Loading = () => (
   <div className="flex h-dvh items-center justify-center">
@@ -38,9 +44,14 @@ const Joining: React.FC = () => {
 const Router: React.FC = () => {
   const { user } = useAuth();
   const { joined } = useSyncStatus();
-  if (!user) return <Login />;
+  if (!user || (user.role === 'super') !== superPage) return <Login superPage={superPage} />;
   if (!joined) return <Joining />;
-  return <Suspense fallback={<Loading />}>{user.role === 'admin' ? <AdminPortal /> : <CashierPortal />}</Suspense>;
+  const Portal = PORTALS[user.role];
+  return (
+    <Suspense fallback={<Loading />}>
+      <Portal />
+    </Suspense>
+  );
 };
 
 export default function App() {

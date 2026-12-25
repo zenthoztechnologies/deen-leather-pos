@@ -7,7 +7,6 @@ import {
   Files,
   HardDrive,
   History,
-  Landmark,
   LayoutDashboard,
   Package,
   Receipt,
@@ -20,10 +19,9 @@ import {
   Warehouse as WarehouseIcon,
 } from 'lucide-react';
 import { Shell, type NavItem } from '../../components/Shell';
-import { cx } from '../../components/ui';
-import { letterheadOf } from '../../lib/documents';
 import { useStore } from '../../context/StoreContext';
 import { ShopView, type AdminTab } from './shared';
+import { ShopSwitch, useShops } from './ShopSwitch';
 import { Dashboard } from './Dashboard';
 import { SalesReport } from './SalesReport';
 import { Products } from './Products';
@@ -34,7 +32,6 @@ import { Papers } from '../../components/Papers';
 import { Drive } from './Drive';
 import { Settings } from './Settings';
 import { Accounts } from './Accounts';
-import { TaxPortal } from './TaxPortal';
 import { MonthlyReports } from './MonthlyReports';
 import { Suppliers } from './Suppliers';
 import { Warehouse } from './Warehouse';
@@ -53,7 +50,7 @@ export default function AdminPortal() {
   const { products, orders, outlets, settings, purchaseOrders } = useStore();
   useSearchHotkey(setSearchOpen);
 
-  const shops = useMemo(() => outlets.filter((o) => !o.isWarehouse).map((o) => ({ id: o.id, name: o.brand ?? o.shortName, logo: letterheadOf(o, settings).logo })), [outlets, settings]);
+  const shops = useShops();
   const shop = shops.find((o) => o.id === store);
   const retail = useMemo(() => outlets.filter((o) => !o.isWarehouse && (store === 'all' || o.id === store)), [outlets, store]);
 
@@ -72,7 +69,6 @@ export default function AdminPortal() {
     { id: 'papers', label: 'Invoices & Quotes', icon: Files },
     { id: 'history', label: 'Bill History', icon: History },
     { id: 'accounts', label: 'Accounts & P&L', icon: Calculator },
-    { id: 'tax', label: 'Tax & IRD Portal', icon: Landmark },
     { id: 'reports', label: 'Monthly Reports', icon: FileText },
     { id: 'products', label: 'Products & Stock', icon: Package, badge: lowCount || undefined },
     { id: 'warehouse', label: 'Warehouse', icon: WarehouseIcon },
@@ -115,24 +111,7 @@ export default function AdminPortal() {
         </div>
       </div>
 
-      <div role="tablist" aria-label="Shop" className="flex shrink-0 gap-1 rounded-2xl bg-white/55 p-1 ring-1 ring-brand-100/80">
-        {[{ id: 'all', name: 'All', logo: '' }, ...shops].map((o) => (
-          <button
-            key={o.id}
-            role="tab"
-            aria-selected={o.id === store}
-            aria-label={o.id === 'all' ? 'All shops' : o.name}
-            onClick={() => setStore(o.id)}
-            className={cx(
-              'flex h-9 min-w-9 items-center justify-center gap-2 rounded-xl px-1.5 text-xs font-semibold whitespace-nowrap transition-colors lg:px-3',
-              o.id === store ? 'bg-white text-brand-700 shadow-sm ring-1 ring-brand-300' : 'text-slate-600 hover:text-slate-900'
-            )}
-          >
-            {o.logo && <img src={o.logo} alt="" className="size-6 rounded-md object-contain" />}
-            <span className={cx(o.logo && 'hidden lg:inline')}>{o.name}</span>
-          </button>
-        ))}
-      </div>
+      <ShopSwitch value={store} onChange={setStore} />
 
       <div className="flex min-w-0 shrink-0 items-center justify-end gap-2 md:flex-1">
         <button
@@ -151,14 +130,13 @@ export default function AdminPortal() {
 
   return (
     <ShopView.Provider value={store}>
-      <Shell brand={shop} nav={nav} active={tab} onNavigate={(t) => go(t)} subtitle="Owner Portal" roleLabel="Owner · Administrator" topBar={topBar}>
+      <Shell brand={shop} nav={nav} active={tab} onNavigate={(t) => go(t)} subtitle="Admin Portal" roleLabel="Administrator" topBar={topBar}>
         {tab === 'dashboard' && <Dashboard go={go} />}
         {tab === 'pending' && <PendingBills outletId={shop?.id} />}
         {tab === 'sales' && <SalesReport />}
         {tab === 'papers' && <Papers />}
         {tab === 'history' && <BillHistory />}
         {tab === 'accounts' && <Accounts />}
-        {tab === 'tax' && <TaxPortal />}
         {tab === 'reports' && <MonthlyReports />}
         {tab === 'products' && <Products initialLowOnly={lowOnly} />}
         {tab === 'warehouse' && <Warehouse go={go} />}

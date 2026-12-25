@@ -46,7 +46,7 @@ export const EmailPanel: React.FC = () => {
   const save = () => post('/api/email', { address: s!.address.trim(), monthly: s!.monthly, stock: s!.stock });
 
   return (
-    <Panel title="Emails to the Owner">
+    <Panel title="Email Reports & Alerts">
       {s && (
         <form
           className="space-y-4"

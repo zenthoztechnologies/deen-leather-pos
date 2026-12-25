@@ -16,7 +16,6 @@ export type AdminTab =
   | 'suppliers'
   | 'customers'
   | 'accounts'
-  | 'tax'
   | 'reports'
   | 'shifts'
   | 'labels'
@@ -42,7 +41,7 @@ export const periodStart = (p: Period): number => {
 
 export const inPeriod = (o: Order, from: number) => new Date(o.createdAt).getTime() >= from;
 
-/** The shop chosen at the top of the owner portal: "all" or its id. */
+/** The shop chosen at the top of the admin portal: "all" or its id. */
 export const ShopView = createContext('all');
 export const useShopView = () => useContext(ShopView);
 

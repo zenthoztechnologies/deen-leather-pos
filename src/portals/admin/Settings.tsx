@@ -389,31 +389,6 @@ export const Settings: React.FC = () => {
           <ShortcutsPanel />
         </div>
 
-        {/* Tax numbers */}
-        <Panel title="Tax Numbers" subtitle="Printed on tax summaries">
-          <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Inland Revenue TIN Number" hint="Sri Lanka Taxpayer Identification Number">
-                <input
-                  value={f.tinNumber ?? '102849501-7000'}
-                  onChange={(e) => set('tinNumber', e.target.value)}
-                  className="field font-mono font-semibold"
-                  placeholder="102849501-7000"
-                />
-              </Field>
-
-              <Field label="VAT Registration Number" hint="Optional if VAT-exempt">
-                <input
-                  value={f.vatNumber ?? '102849501-7000-V'}
-                  onChange={(e) => set('vatNumber', e.target.value)}
-                  className="field font-mono font-semibold"
-                  placeholder="102849501-7000-V"
-                />
-              </Field>
-            </div>
-          </div>
-        </Panel>
-
         <LetterheadPanel />
         <NumbersPanel />
 

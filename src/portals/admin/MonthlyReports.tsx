@@ -60,7 +60,8 @@ const MONTH_NAMES = [
   'December',
 ];
 
-export const MonthlyReports: React.FC = () => {
+/** The tax return is its own page for the super admin; the admin sees the other reports. */
+export const MonthlyReports: React.FC<{ taxOnly?: boolean }> = ({ taxOnly = false }) => {
   const store = useShopView();
   const head = useReportHead(store);
   const { orders, expenses = [], products, customers, outlets, settings } = useStore();
@@ -70,7 +71,7 @@ export const MonthlyReports: React.FC = () => {
   const now = new Date();
   const [selectedMonth, setSelectedMonth] = useState<number>(now.getMonth()); // 0-11
   const [selectedYear, setSelectedYear] = useState<number>(now.getFullYear());
-  const [reportType, setReportType] = useState<MonthlyReportCategory>('pnl');
+  const [reportType, setReportType] = useState<MonthlyReportCategory>(taxOnly ? 'tax' : 'pnl');
 
   // Print state
   const [isPrinting, setIsPrinting] = useState(false);
@@ -352,21 +353,22 @@ export const MonthlyReports: React.FC = () => {
     }
   };
 
-  const reportTabs: { id: MonthlyReportCategory; label: string; icon: React.ElementType }[] = [
+  const allReports: { id: MonthlyReportCategory; label: string; icon: React.ElementType }[] = [
     { id: 'pnl', label: '1. Profit & Loss (P&L)', icon: Calculator },
-    { id: 'tax', label: '2. IRD Tax Declaration', icon: Landmark },
-    { id: 'sales', label: '3. Sales & Channels', icon: Receipt },
-    { id: 'inventory', label: '4. Inventory Valuation', icon: Package },
-    { id: 'debtors', label: '5. Debtors & Credit', icon: Users },
-    { id: 'expenses', label: '6. Expense Audit', icon: Wallet },
+    { id: 'tax', label: 'IRD Tax Declaration', icon: Landmark },
+    { id: 'sales', label: '2. Sales & Channels', icon: Receipt },
+    { id: 'inventory', label: '3. Inventory Valuation', icon: Package },
+    { id: 'debtors', label: '4. Debtors & Credit', icon: Users },
+    { id: 'expenses', label: '5. Expense Audit', icon: Wallet },
   ];
+  const reportTabs = allReports.filter((r) => (r.id === 'tax') === taxOnly);
 
   return (
     <div className={adminPage}>
       {/* Top Header */}
       <PageHeader
-        title="Monthly Financial & Operational Reports"
-        subtitle="Generate, preview and download official printable monthly reports (A4 PDF & Excel)."
+        title={taxOnly ? 'Monthly Tax Return' : 'Monthly Financial & Operational Reports'}
+        subtitle={taxOnly ? 'From your recorded sales and expenses, to print or download.' : 'Preview, print and download monthly reports (A4 PDF & Excel).'}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -432,11 +434,11 @@ export const MonthlyReports: React.FC = () => {
         </div>
 
         {/* Report Type Selector Pills */}
-        <div className="border-t border-brand-100/70 pt-3">
+        {!taxOnly && <div className="border-t border-brand-100/70 pt-3">
           <label className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block mb-2">
             Choose Monthly Report:
           </label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
             {reportTabs.map((t) => {
               const Icon = t.icon;
               const active = reportType === t.id;
@@ -458,7 +460,7 @@ export const MonthlyReports: React.FC = () => {
               );
             })}
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* On-Screen A4 Document Preview Card */}

@@ -1,6 +1,6 @@
 import { ask } from './ask';
 import { emailSettings, morningEmails, putDigest, saveEmailSettings, sendTestEmail } from './email';
-import { changePassword, cleanUp, login, setup, status } from './auth';
+import { changePassword, cleanUp, firstPassword, login, setup, status } from './auth';
 import { addSlip, changeFile, deleteFile, driveSpace, fileBill, filePaper, listFiles, newFolder, openFile, openSlip, uploadFile } from './files';
 import { addPhoto, addUpload, backUp, backUpFull, backUpNow, getPhoto, storageStatus } from './google';
 import { HttpError, json } from './http';
@@ -18,6 +18,8 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return setup(request, env);
     case 'POST /api/login':
       return login(request, env);
+    case 'POST /api/first-password':
+      return firstPassword(request, env);
     case 'POST /api/password':
       return changePassword(request, env);
     case 'POST /api/sync':

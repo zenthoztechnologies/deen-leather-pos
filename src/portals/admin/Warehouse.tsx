@@ -1,12 +1,13 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import { ArrowRight, Boxes, ClipboardList, PackagePlus, Search, Send, Truck, Warehouse as WarehouseIcon } from 'lucide-react';
-import type { Product } from '../../types/pos';
+import type { Product, PurchaseOrder } from '../../types/pos';
 import { useActions, useStore } from '../../context/StoreContext';
 import { date, lkr, lkrWhole, num } from '../../lib/format';
 import { unitShort } from '../../lib/conversions';
 import { isOpenPo, lineOutstanding, onOrderByProduct, PO_STATUS_LABEL, reorderLevelOf } from '../../lib/purchasing';
 import { Badge, Button, cx, EmptyState, Field, Modal, PageHeader, Panel, ProductImage, Segmented, useToast } from '../../components/ui';
 import { adminPage, type AdminTab } from './shared';
+import { ReceiveModal } from './Purchasing';
 import { StockLink } from './StockLink';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -38,11 +39,11 @@ export const useWarehouse = () => {
   }, [products, outlets, purchaseOrders, settings]);
 };
 
-export const WarehouseFigures: React.FC<{ w: NonNullable<ReturnType<typeof useWarehouse>> }> = ({ w }) => (
-  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+export const WarehouseFigures: React.FC<{ w: NonNullable<ReturnType<typeof useWarehouse>>; noCost?: boolean }> = ({ w, noCost }) => (
+  <div className={cx('grid gap-3', noCost ? 'sm:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4')}>
     {[
       ['Products in stock', `${num(w.inStock)} of ${num(w.rows.length)}`],
-      ['Stock value at cost', lkrWhole(w.value)],
+      ...(noCost ? [] : [['Stock value at cost', lkrWhole(w.value)]]),
       ['Shops can be topped up', `${num(w.canSend)} ${w.canSend === 1 ? 'product' : 'products'}`],
       ['Deliveries on the way', num(w.orders.length)],
     ].map(([label, value]) => (
@@ -123,7 +124,10 @@ const MoveModal: React.FC<{ product: Product; start: Mode; w: NonNullable<Return
 
 type Filter = 'all' | 'stock' | 'needed' | 'empty';
 
-export const Warehouse: React.FC<{ go: (t: AdminTab) => void }> = ({ go }) => {
+/** With "go" it is a page of the admin portal; without, the warehouse's own portal, which shows no costs. */
+export const Warehouse: React.FC<{ go?: (t: AdminTab) => void }> = ({ go }) => {
+  const toast = useToast();
+  const [receiving, setReceiving] = useState<PurchaseOrder | null>(null);
   const w = useWarehouse();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -148,7 +152,7 @@ export const Warehouse: React.FC<{ go: (t: AdminTab) => void }> = ({ go }) => {
         title="Warehouse"
         subtitle="Stock kept for both shops"
         actions={
-          <>
+          go && <>
             <StockLink />
             <Button variant="primary" icon={ClipboardList} onClick={() => go('purchasing')}>
               Order stock
@@ -156,14 +160,14 @@ export const Warehouse: React.FC<{ go: (t: AdminTab) => void }> = ({ go }) => {
           </>
         }
       />
-      <WarehouseFigures w={w} />
+      <WarehouseFigures w={w} noCost={!go} />
 
       {w.orders.length > 0 && (
         <Panel
           className="mt-3"
           title="On the way"
           actions={
-            <Button size="sm" variant="ghost" onClick={() => go('purchasing')}>
+            go && <Button size="sm" variant="ghost" onClick={() => go('purchasing')}>
               Receive in Purchasing
               <ArrowRight className="size-3.5" />
             </Button>
@@ -178,6 +182,11 @@ export const Warehouse: React.FC<{ go: (t: AdminTab) => void }> = ({ go }) => {
                 <span className="text-xs text-slate-500">
                   {po.lines.filter((l) => lineOutstanding(l) > 0).length} products to come · ordered {date(po.createdAt)}
                 </span>
+                {!go && (
+                  <Button size="sm" className="ml-auto" onClick={() => setReceiving(po)}>
+                    Receive
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -224,7 +233,7 @@ export const Warehouse: React.FC<{ go: (t: AdminTab) => void }> = ({ go }) => {
                   <div className="text-sm font-bold text-slate-900 tabular-nums">
                     {qty} {unitShort(p.baseUnit)}
                   </div>
-                  <div className="text-xs text-slate-500 tabular-nums">{lkr(qty * p.costPrice)}</div>
+                  {go && <div className="text-xs text-slate-500 tabular-nums">{lkr(qty * p.costPrice)}</div>}
                 </div>
                 <div className="flex gap-1.5">
                   <Button size="sm" icon={PackagePlus} aria-label={`Stock in or count ${p.name}`} onClick={() => setMoving({ id: p.id, mode: qty > 0 ? 'add' : 'count' })}>
@@ -241,6 +250,17 @@ export const Warehouse: React.FC<{ go: (t: AdminTab) => void }> = ({ go }) => {
         {list.length === 0 && <EmptyState icon={Boxes} title="No products found" text="Try another filter or search." />}
       </Panel>
 
+      {receiving && (
+        <ReceiveModal
+          po={receiving}
+          noCost
+          onClose={() => setReceiving(null)}
+          onDone={() => {
+            setReceiving(null);
+            toast('Delivery added to the warehouse');
+          }}
+        />
+      )}
       {moving && product && <MoveModal product={product} start={moving.mode} w={w} onClose={() => setMoving(null)} />}
     </div>
   );
