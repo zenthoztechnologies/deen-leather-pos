@@ -380,6 +380,8 @@ export interface Settings {
   hideProductNamesOnBill?: boolean;
   tinNumber?: string;
   vatNumber?: string;
+  /** Shops whose tills leave out sales totals (outlet ids); set by the super admin. */
+  hideTotalsAt?: string[];
 }
 
 /** Stock that went from one place to another, or in or out of one. */

@@ -2,6 +2,7 @@ import React, { useDeferredValue, useMemo, useState } from 'react';
 import { Eye, FilePlus2, History, Pencil, Printer, Search, Trash2 } from 'lucide-react';
 import type { Order } from '../types/pos';
 import { useActions, useStore } from '../context/StoreContext';
+import { useHideTotals } from '../context/useHideTotals';
 import { dateTime, lkr } from '../lib/format';
 import { PERIODS, inPeriod, periodStart, useShopView, type Period } from '../portals/admin/shared';
 import { Button, EmptyState, IconButton, Modal, PageHeader, Panel, Segmented, useToast } from './ui';
@@ -32,6 +33,7 @@ export const BillHistory: React.FC<{
   const [deleting, setDeleting] = useState<Order | null>(null);
   const dq = useDeferredValue(q);
 
+  const hideTotals = useHideTotals();
   const ownerView = !outletId;
   const storeId = outletId ?? store;
 
@@ -60,7 +62,7 @@ export const BillHistory: React.FC<{
     <div className="h-full overflow-y-auto px-3 pb-8 lg:p-0 lg:pr-1 lg:pb-3">
       <PageHeader
         title="Bill History"
-        subtitle={`${list.length} bills · ${lkr(total)} sold`}
+        subtitle={hideTotals ? `${list.length} bills` : `${list.length} bills · ${lkr(total)} sold`}
         actions={
           <Button variant="primary" icon={FilePlus2} onClick={() => (onNewBill ? onNewBill() : setEditing('new'))}>
             New bill

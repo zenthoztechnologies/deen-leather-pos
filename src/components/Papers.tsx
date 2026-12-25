@@ -2,6 +2,7 @@ import React, { useDeferredValue, useMemo, useState } from 'react';
 import { FilePlus2, FileText, Receipt, Search, Trash2 } from 'lucide-react';
 import type { SalesPaper } from '../types/pos';
 import { useAuth } from '../context/AuthContext';
+import { useHideTotals } from '../context/useHideTotals';
 import { useActions, useStore } from '../context/StoreContext';
 import { paperForOrder, paperStatus, paperTotals } from '../lib/documents';
 import { date, dateTime, lkr } from '../lib/format';
@@ -46,6 +47,7 @@ const SalePicker: React.FC<{ outletId?: string; onClose: () => void; onPick: (or
 /** Invoices and quotations: the owner sees every shop, a till its own. */
 export const Papers: React.FC<{ outletId?: string }> = ({ outletId }) => {
   const { papers, orders, outlets, products, settings } = useStore();
+  const hideTotals = useHideTotals();
   const { savePaper, deletePaper } = useActions();
   const { user } = useAuth();
   const toast = useToast();
@@ -90,7 +92,7 @@ export const Papers: React.FC<{ outletId?: string }> = ({ outletId }) => {
     <div className="h-full overflow-y-auto px-3 pb-8 lg:p-0 lg:pr-1 lg:pb-3">
       <PageHeader
         title="Invoices & Quotations"
-        subtitle={kind === 'invoice' ? `${list.length} ${list.length === 1 ? 'invoice' : 'invoices'} · ${lkr(unpaid)} not paid` : `${list.length} ${list.length === 1 ? 'quotation' : 'quotations'}`}
+        subtitle={kind === 'invoice' ? `${list.length} ${list.length === 1 ? 'invoice' : 'invoices'}${hideTotals ? '' : ` · ${lkr(unpaid)} not paid`}` : `${list.length} ${list.length === 1 ? 'quotation' : 'quotations'}`}
         actions={
           <>
             {kind === 'invoice' && (

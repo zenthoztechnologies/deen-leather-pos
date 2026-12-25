@@ -108,9 +108,10 @@ test('a cashier cannot send owner changes', async () => {
     event('x2', { type: 'settings', patch: { maxCashierDiscount: 100 } }),
     event('x3', { type: 'settings', patch: { paperWidth: '58mm' } }),
     event('x4', { type: 'hydrate', data: {} }),
+    event('x5', { type: 'settings', patch: { hideTotalsAt: [] } }),
   ];
   const r = (await call('/api/sync', { token: till, body: { epoch: 1, cursor: 2, events } })).body;
-  assert.deepEqual(r.rejected, ['x1', 'x2', 'x4']);
+  assert.deepEqual(r.rejected, ['x1', 'x2', 'x4', 'x5']);
   assert.deepEqual(r.events.map((e) => e.id), ['x3']);
 });
 
@@ -450,7 +451,7 @@ test('the super admin has a password the admin allows once and cannot change aft
   assert.equal((await change('owner')).status, 403);
   assert.equal((await call('/api/stock/link', { token })).status, 403);
   const { epoch, cursor } = (await call('/api/sync', { token, body: {} })).body;
-  const events = [event('s1', { type: 'settings', patch: { tinNumber: '1' } }), event('s2', { type: 'settings', patch: { currency: 'X' } }), event('s3', { type: 'deleteOrder' })];
+  const events = [event('s1', { type: 'settings', patch: { tinNumber: '1', hideTotalsAt: ['store-kcc'] } }), event('s2', { type: 'settings', patch: { currency: 'X' } }), event('s3', { type: 'deleteOrder' })];
   assert.deepEqual((await call('/api/sync', { token, body: { epoch, cursor, events } })).body.rejected, ['s2', 's3']);
   const changed = await change('super');
   assert.equal((await call('/api/sync', { token, body: {} })).status, 401);

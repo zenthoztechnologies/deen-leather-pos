@@ -25,6 +25,7 @@ import type { CartLine, Category, Customer, MeasurementUnit, Order, Product } fr
 import { CATEGORIES } from '../../types/pos';
 import { useActions, useStore, useTill } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
+import { useHideTotals } from '../../context/useHideTotals';
 import { reorderLevelOf } from '../../lib/purchasing';
 import { initials, lkr, num } from '../../lib/format';
 import { getEffectiveUnitPrice, lineKey, lineNet } from '../../lib/totals';
@@ -517,6 +518,7 @@ const QuickItemModal: React.FC<QuickItemModalProps> = ({ open, onClose, onAdd })
   const [costPrice, setCostPrice] = useState('');
   const [qty, setQty] = useState('1');
   const [saveToCatalog, setSaveToCatalog] = useState(false);
+  const hideCost = useHideTotals();
 
   if (!open) return null;
 
@@ -646,7 +648,7 @@ const QuickItemModal: React.FC<QuickItemModalProps> = ({ open, onClose, onAdd })
               placeholder="1"
             />
           </Field>
-          <Field label="Est. Cost (LKR)">
+          {!hideCost && <Field label="Est. Cost (LKR)">
             <input
               type="number"
               step="any"
@@ -655,7 +657,7 @@ const QuickItemModal: React.FC<QuickItemModalProps> = ({ open, onClose, onAdd })
               className="field"
               placeholder="Optional"
             />
-          </Field>
+          </Field>}
         </div>
 
         <div className="rounded-xl bg-slate-50 p-2.5 ring-1 ring-slate-200">

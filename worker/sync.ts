@@ -33,7 +33,7 @@ const CASHIER_ACTIONS = new Set([
   'savePaper',
 ]);
 /** Settings each login may change; the admin may change all. */
-const SETTINGS: Partial<Record<User['role'], string[]>> = { cashier: ['paperWidth', 'autoPrint'], super: ['tinNumber', 'vatNumber'] };
+const SETTINGS: Partial<Record<User['role'], string[]>> = { cashier: ['paperWidth', 'autoPrint'], super: ['tinNumber', 'vatNumber', 'hideTotalsAt'] };
 
 /** The warehouse changes its own stock: counts, sending to a shop, and deliveries that were ordered for it. */
 const warehouseMay = (user: User, a: Record<string, unknown>) => {

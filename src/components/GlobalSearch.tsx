@@ -25,6 +25,7 @@ import { Badge, cx, ProductImage } from './ui';
 import { answerFrom, cleanFilters, type AskAnswer } from '../lib/ask';
 import { api } from '../lib/auth';
 import { useAuth } from '../context/AuthContext';
+import { useHideTotals } from '../context/useHideTotals';
 import { ReceiptModal } from './Receipt';
 
 /** Ctrl+K / Cmd+K toggles the search dialog from anywhere in a portal. */
@@ -89,6 +90,7 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose, activeReceipt]);
 
+  const hideTotals = useHideTotals();
   const question = query.trim();
   const canAsk = question.length >= 3;
   const askAi = async () => {
@@ -99,7 +101,9 @@ export const GlobalSearch: React.FC<GlobalSearchProps> = ({
     try {
       const { filters } = await api<{ filters: unknown }>('/api/ask', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question }) });
       const f = cleanFilters(filters);
-      if (user?.role !== 'admin' && (f.show === 'profit' || ['suppliers', 'expenses', 'purchases'].includes(f.about))) return finish({ error: 'Only the owner can see that.' });
+      if (user?.role !== 'admin' && (f.show === 'profit' || ['suppliers', 'expenses', 'purchases'].includes(f.about))) return finish({ error: 'Only the admin can see that.' });
+      // Otherwise the answer would add up the takings the other screens leave out.
+      if (hideTotals && !(['products', 'customers'].includes(f.about) && ['list', 'count'].includes(f.show))) return finish({ error: 'Only the admin can see totals.' });
       finish({ result: answerFrom(f, store) });
     } catch (e) {
       finish({ error: navigator.onLine ? (e instanceof Error ? e.message : 'The AI did not answer') : 'Asking needs the internet. Normal search still works.' });

@@ -3,6 +3,7 @@ import { ArrowDownLeft, ArrowUpRight, Banknote, CreditCard, Lock, Phone, Receipt
 import type { Order } from '../../types/pos';
 import { useActions, useStore, useTill } from '../../context/StoreContext';
 import { useAuth } from '../../context/AuthContext';
+import { useHideTotals } from '../../context/useHideTotals';
 import { initials, lkr, num, time } from '../../lib/format';
 import { summarizeShift } from '../../lib/totals';
 import { Avatar, Badge, Button, cx, EmptyState, Field, Modal, PageHeader, Panel, Segmented, useToast } from '../../components/ui';
@@ -66,6 +67,7 @@ export const SalesToday: React.FC = () => {
   const { shift } = useTill();
   const [open, setOpen] = useState<Order | null>(null);
   const [q, setQ] = useState('');
+  const hideTotals = useHideTotals();
 
   // Newest first (the store keeps orders newest first already).
   const mine = useMemo(() => orders.filter((o) => o.shiftId === shift?.id), [orders, shift?.id]);
@@ -75,7 +77,7 @@ export const SalesToday: React.FC = () => {
   return (
     <div className={page}>
       <PageHeader title="Sales this shift" subtitle="Tap a sale to view or reprint its receipt." />
-      {summary && (
+      {summary && !hideTotals && (
         <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
           <Stat label="Sales" value={num(summary.orders)} icon={Receipt} />
           <Stat label="Takings" value={lkr(summary.sales)} icon={ShoppingBag} />
@@ -199,6 +201,7 @@ export const ShiftPage: React.FC = () => {
   const [reason, setReason] = useState('');
   const [closing, setClosing] = useState(false);
   const [counted, setCounted] = useState('');
+  const hideTotals = useHideTotals();
 
   if (!shift) return null;
   const s = summarizeShift(shift, orders);
@@ -242,14 +245,14 @@ export const ShiftPage: React.FC = () => {
           </Button>
         }
       />
-      <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {!hideTotals && <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
         <Stat label="Sales" value={`${num(s.orders)} · ${lkr(s.sales)}`} icon={Receipt} />
         <Stat label="Cash" value={lkr(s.cash)} icon={Banknote} />
         <Stat label="Card" value={lkr(s.card)} icon={CreditCard} />
         <Stat label="Bank / Cheque" value={lkr(s.bankTransfer + s.cheque)} icon={Wallet} />
-      </div>
+      </div>}
       <div className="grid gap-4 xl:grid-cols-2">
-        <Panel title="Cash drawer" subtitle="What should be in the drawer right now">
+        {!hideTotals && <Panel title="Cash drawer" subtitle="What should be in the drawer right now">
           <Row label="Opening cash" value={shift.openingFloat} />
           <Row label="Cash sales" value={s.cash} tone="plus" />
           <Row label="Cash added" value={s.cashIn} tone="plus" />
@@ -258,7 +261,7 @@ export const ShiftPage: React.FC = () => {
             <span className="font-bold text-slate-900">Expected in drawer</span>
             <span className="text-xl font-bold text-brand-700">{lkr(s.expectedCash)}</span>
           </div>
-        </Panel>
+        </Panel>}
 
         <Panel title="Add or take out cash" subtitle="e.g. change top-up, courier or petty cash">
           <form onSubmit={saveMovement} className="space-y-3">
@@ -321,7 +324,7 @@ export const ShiftPage: React.FC = () => {
         <Field label="Cash counted (LKR)">
           <input value={counted} onChange={(e) => setCounted(e.target.value)} inputMode="decimal" className="field h-14 text-2xl font-bold" placeholder="0.00" />
         </Field>
-        {counted !== '' && (
+        {counted !== '' && !hideTotals && (
           <div
             className={cx(
               'animate-fade mt-4 rounded-2xl px-4 py-3 text-sm font-semibold ring-1',

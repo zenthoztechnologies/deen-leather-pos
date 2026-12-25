@@ -78,6 +78,8 @@ starting data and the `set-N-changes-*.json` files are every change after it, in
   starting password for all four. The admin changes each one in Settings > Logins & Passwords.
 - The tax pages are at `/super`, which the front page does not link to. The super admin's password is chosen there on the first
   visit (the admin password allows it once) and only changed there. Tax figures are the recorded sales and expenses.
+- `/super` can also hide sales totals on a shop's tills. They are left out, never replaced by another figure, and staff count the
+  drawer without seeing what it should hold. The admin portal always shows the true totals.
 - The warehouse login counts its stock, sends it to the shops and receives deliveries ordered for it. It shows no costs.
 - A shop's or the warehouse's password is asked once per device; after that its box opens with one click, also without internet.
   Changing the shop's password locks all its devices, for example when one is lost.

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Order, PaymentBreakdown, PaymentMethod } from '../../types/pos';
+import { useHideTotals } from '../../context/useHideTotals';
 import { statusForPayment, useActions, useStore } from '../../context/StoreContext';
 import { dateTime, isSameDay, lkr } from '../../lib/format';
 import { Badge, Button, cx, EmptyState, Field, Modal, PageHeader, Panel, Segmented, useToast } from '../../components/ui';
@@ -29,6 +30,7 @@ import { openCashDrawer, shouldOpenDrawer } from '../../lib/printer';
 /** Unpaid and credit bills. A till passes its branch so it only sees that shop's bills. */
 export const PendingBills: React.FC<{ onStartSale?: () => void; outletId?: string }> = ({ onStartSale, outletId }) => {
   const { orders: allOrders, outlets, customers } = useStore();
+  const hideTotals = useHideTotals();
   const orders = outletId ? allOrders.filter((o) => o.outletId === outletId) : allOrders;
   const { deleteOrder, updateOrderNote, settleOrder } = useActions();
   const toast = useToast();
@@ -179,7 +181,7 @@ export const PendingBills: React.FC<{ onStartSale?: () => void; outletId?: strin
           <div className="mt-1.5 text-xl font-bold tracking-tight text-slate-900">
             {pendingList.length} bill{pendingList.length === 1 ? '' : 's'}
           </div>
-          <div className="mt-0.5 text-xs text-slate-500">{lkr(pendingList.reduce((s, o) => s + o.total, 0))} total</div>
+          {!hideTotals && <div className="mt-0.5 text-xs text-slate-500">{lkr(pendingList.reduce((s, o) => s + o.total, 0))} total</div>}
         </div>
 
         <div className="tile rounded-2xl p-4">
@@ -190,7 +192,7 @@ export const PendingBills: React.FC<{ onStartSale?: () => void; outletId?: strin
           <div className="mt-1.5 text-xl font-bold tracking-tight text-slate-900">
             {creditList.length} bill{creditList.length === 1 ? '' : 's'}
           </div>
-          <div className="mt-0.5 text-xs text-slate-500">{lkr(creditList.reduce((s, o) => s + o.total, 0))} outstanding</div>
+          {!hideTotals && <div className="mt-0.5 text-xs text-slate-500">{lkr(creditList.reduce((s, o) => s + o.total, 0))} outstanding</div>}
         </div>
 
         <div className="tile col-span-2 rounded-2xl p-4 sm:col-span-1">
@@ -199,7 +201,7 @@ export const PendingBills: React.FC<{ onStartSale?: () => void; outletId?: strin
             Settled Today
           </div>
           <div className="mt-1.5 text-xl font-bold tracking-tight text-slate-900">{settledToday.length} paid</div>
-          <div className="mt-0.5 text-xs text-slate-500">{lkr(settledToday.reduce((s, o) => s + o.total, 0))} collected today</div>
+          {!hideTotals && <div className="mt-0.5 text-xs text-slate-500">{lkr(settledToday.reduce((s, o) => s + o.total, 0))} collected today</div>}
         </div>
       </div>
 
