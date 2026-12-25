@@ -1,5 +1,5 @@
 import { changePassword, cleanUp, login, setup, status } from './auth';
-import { addPhoto, backUp, backUpNow, getPhoto, storageStatus } from './google';
+import { addPhoto, addUpload, backUp, backUpNow, getPhoto, storageStatus } from './google';
 import { HttpError, json } from './http';
 import { putSnapshot, sync } from './sync';
 
@@ -22,6 +22,8 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return putSnapshot(request, env);
     case 'POST /api/photos':
       return addPhoto(request, env);
+    case 'POST /api/uploads':
+      return addUpload(request, env);
     case 'GET /api/storage':
       return storageStatus(request, env);
     case 'POST /api/backup':

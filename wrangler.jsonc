@@ -15,13 +15,9 @@
   ],
   // Run next to the database, since most requests make several queries.
   "placement": { "mode": "smart" },
-  // Nightly backup to Google Cloud Storage: 19:30 UTC is 1:00 am in Sri Lanka.
+  // Nightly backup to Google Drive: 19:30 UTC is 1:00 am in Sri Lanka.
   "triggers": { "crons": ["30 19 * * *"] },
-  "vars": {
-    // Name of the Google Cloud Storage bucket. Empty = photos stay on the devices and no backups.
-    "GCS_BUCKET": ""
-  },
-  // Secrets (GCP_CLIENT_EMAIL, GCP_PRIVATE_KEY) are set in the Cloudflare dashboard or with
+  // Secrets (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN) are set in the Cloudflare dashboard or with
   // "wrangler secret put"; locally they come from .dev.vars.
   "observability": { "enabled": true, "traces": { "enabled": true } }
 }

@@ -1,38 +1,50 @@
 // Runs the real Worker in Cloudflare's local runtime with a fresh D1 database and a stand-in for Google.
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
-import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { convertV4MiniflareOptions, Miniflare, Response as MfResponse } from 'miniflare';
 
-const { publicKey, privateKey } = generateKeyPairSync('rsa', {
-  modulusLength: 2048,
-  publicKeyEncoding: { type: 'spki', format: 'pem' },
-  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
-});
-const bucket = new Map();
+/** Drive files by id: { name, type, parent, label, data }. */
+const files = new Map();
 let googleDown = false;
+let ended = false;
 
 const google = async (request) => {
   const url = new URL(request.url);
   if (url.hostname === 'oauth2.googleapis.com') {
-    const jwt = new URLSearchParams(await request.text()).get('assertion');
-    const [h, c, s] = jwt.split('.');
-    const ok = createVerify('RSA-SHA256').update(`${h}.${c}`).verify(publicKey, s, 'base64url');
-    return ok ? MfResponse.json({ access_token: 'google-token', expires_in: 3600 }) : new MfResponse('bad signature', { status: 401 });
+    const f = Object.fromEntries(new URLSearchParams(await request.text()));
+    assert.deepEqual(f, { grant_type: 'refresh_token', client_id: 'id', client_secret: 'secret', refresh_token: 'refresh' });
+    return ended ? MfResponse.json({ error: 'invalid_grant' }, { status: 400 }) : MfResponse.json({ access_token: 'google-token', expires_in: 3600 });
   }
-  assert.equal(url.hostname, 'storage.googleapis.com');
+  assert.equal(url.hostname, 'www.googleapis.com');
   assert.equal(request.headers.get('Authorization'), 'Bearer google-token');
   if (googleDown) return new MfResponse('down', { status: 503 });
-  if (request.method === 'POST') {
-    bucket.set(url.searchParams.get('name'), Buffer.from(await request.arrayBuffer()));
-    return MfResponse.json({});
+  if (request.method === 'PUT') {
+    files.get(url.searchParams.get('upload_id')).data = Buffer.from(await request.arrayBuffer());
+    return MfResponse.json({ id: url.searchParams.get('upload_id') });
   }
-  const file = bucket.get(decodeURIComponent(url.pathname.split('/o/')[1]));
-  return file ? new MfResponse(file) : new MfResponse('missing', { status: 404 });
+  if (request.method === 'POST') {
+    const meta = await request.json();
+    const id = `drive-file-${files.size + 1}`;
+    files.set(id, { name: meta.name, type: request.headers.get('X-Upload-Content-Type') ?? meta.mimeType, parent: meta.parents?.[0], label: meta.appProperties?.pos });
+    return url.pathname.startsWith('/upload/')
+      ? new MfResponse('', { headers: { Location: `https://www.googleapis.com/upload/drive/v3/files?upload_id=${id}` } })
+      : MfResponse.json({ id });
+  }
+  if (url.pathname === '/drive/v3/files') {
+    const label = /value='(\w+)'/.exec(url.searchParams.get('q'))[1];
+    return MfResponse.json({ files: [...files].filter(([, f]) => f.label === label).map(([id]) => ({ id })) });
+  }
+  const file = files.get(url.pathname.split('/').pop());
+  return file ? new MfResponse(file.data, { headers: { 'Content-Type': file.type } }) : new MfResponse('missing', { status: 404 });
+};
+/** What the owner would see in a Drive folder. */
+const inFolder = (label) => {
+  const [id] = [...files].find(([, f]) => f.label === label) ?? [];
+  return [...files].filter(([, f]) => id && f.parent === id).map(([fileId, f]) => ({ id: fileId, ...f })).sort((a, b) => a.name.localeCompare(b.name));
 };
 
 let mf, db, out;
@@ -56,7 +68,7 @@ before(async () => {
     script: readFileSync(join(out, 'index.js'), 'utf8'),
     compatibilityDate: '2026-12-01',
     d1Databases: { DB: 'test' },
-    bindings: { GCS_BUCKET: 'shop', GCP_CLIENT_EMAIL: 'pos@shop.test', GCP_PRIVATE_KEY: privateKey.replace(/\n/g, '\\n') },
+    bindings: { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_REFRESH_TOKEN: 'refresh' },
     outboundService: google,
   }));
   db = await mf.getD1Database('DB');
@@ -141,14 +153,29 @@ test('a cashier cannot send owner changes', async () => {
   assert.deepEqual(r.events.map((e) => e.id), ['x3']);
 });
 
-test('photos go to Google storage and only JPEGs are taken', async () => {
+test('photos go to Google Drive and only JPEGs are taken', async () => {
+  ended = true;
+  assert.match((await call('/api/backup', { token: owner, method: 'POST' })).body.error, /new refresh token/);
+  ended = false;
   const photo = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
   assert.equal((await call('/api/photos', { token: owner, raw: '<script>' })).status, 400);
-  const { url } = (await call('/api/photos', { token: owner, raw: photo })).body;
+  const { url } = (await call('/api/photos?name=Red%20Rexine', { token: owner, raw: photo })).body;
+  assert.deepEqual(inFolder('photos').map((f) => f.name), ['Red Rexine.jpg']);
+  assert.equal(inFolder('root').some((f) => f.label === 'photos'), true);
   const res = await mf.dispatchFetch(`http://pos.test${url}`);
   assert.equal(res.headers.get('Content-Type'), 'image/jpeg');
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), photo);
   assert.equal((await call('/photos/..%2Fbackups%2Fx')).status, 404);
+  assert.equal((await call('/photos/drive-file-999.jpg')).status, 404);
+});
+
+test('imported files are kept in Drive, and cannot be read through a photo link', async () => {
+  assert.equal((await call('/api/uploads?name=a.csv', { token: till, raw: 'Name' })).status, 403);
+  assert.equal((await call('/api/uploads?name=stock.csv', { token: owner, raw: 'Name,Brand' })).status, 200);
+  const [file] = inFolder('uploads');
+  assert.match(file.name, /^\d{4}-\d\d-\d\d stock\.csv$/);
+  assert.equal(String(file.data), 'Name,Brand');
+  assert.equal((await call(`/photos/${file.id}.jpg`)).status, 404);
 });
 
 test('backups hold everything, continue where they stopped, and report failures', async () => {
@@ -158,12 +185,13 @@ test('backups hold everything, continue where they stopped, and report failures'
   googleDown = false;
   const done = await call('/api/backup', { token: owner, method: 'POST' });
   assert.ok(done.body.lastBackup && !done.body.error);
-  const files = () => [...bucket.keys()].filter((k) => k.startsWith('backups/')).sort();
-  assert.equal(files().length, 2);
-  assert.deepEqual(JSON.parse(bucket.get(files()[0])).map((e) => e.id), ['e1', 'e2', 'x3']);
-  assert.ok(JSON.parse(bucket.get('backups/epoch-0001/snapshot.json')).note);
+  const [changes, start] = inFolder('backups');
+  assert.equal(inFolder('backups').length, 2);
+  assert.deepEqual(JSON.parse(changes.data).map((e) => e.id), ['e1', 'e2', 'x3']);
+  assert.equal(start.name, 'set-0001-start.json');
+  assert.ok(JSON.parse(start.data).note);
   await call('/api/backup', { token: owner, method: 'POST' });
-  assert.equal(files().length, 2);
+  assert.equal(inFolder('backups').length, 2);
 });
 
 test('after a reset, a device with old changes joins the new data instead', async () => {

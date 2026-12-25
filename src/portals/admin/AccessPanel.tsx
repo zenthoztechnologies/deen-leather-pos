@@ -93,7 +93,7 @@ const PasswordForm: React.FC<{ login: Login; onClose: () => void }> = ({ login, 
   );
 };
 
-/** Google Cloud Storage: product photos and the nightly backup. */
+/** Google Drive: product photos, uploaded files and the nightly backup. */
 export const StoragePanel: React.FC = () => {
   const toast = useToast();
   const [s, setS] = useState<StorageStatus | null>(null);
@@ -104,7 +104,7 @@ export const StoragePanel: React.FC = () => {
     setBusy(true);
     try {
       setS(await backUpNow());
-      toast('Backup saved to Google storage');
+      toast('Backup saved to Google Drive');
     } catch (e) {
       toast(message(e), 'error');
     } finally {
@@ -113,7 +113,7 @@ export const StoragePanel: React.FC = () => {
   };
 
   return (
-    <Panel title="Google Storage">
+    <Panel title="Google Drive">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={!s ? 'neutral' : s.connected ? 'good' : 'warn'}>{!s ? 'Checking' : s.connected ? 'Connected' : 'Not connected'}</Badge>

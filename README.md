@@ -6,7 +6,7 @@ It keeps working without internet and syncs when the connection is back.
 - **App**: React + Vite, in `src/`
 - **Server**: one Cloudflare Worker, in `worker/`, which also serves the app
 - **Database**: Cloudflare D1, tables in `migrations/`
-- **Google Cloud Storage**: product photos and a nightly backup (1:00 am Sri Lanka time)
+- **Google Drive**: product photos, imported files and a nightly backup (1:00 am Sri Lanka time)
 - **Print helper**: `print-helper/`, for Windows printers; the app offers `public/downloads/DeenLeatherPrintHelper.zip`
 
 ## Run it on your computer
@@ -27,24 +27,29 @@ Open http://localhost:8787. While changing screens, also run
 
 1. The D1 database already exists and its id is in `wrangler.jsonc`. For a new account, run
    `npx wrangler d1 create deen-leather-pos --location apac` and change `account_id` and `database_id` there.
-2. Set up Google storage (below) and put the bucket name in `GCS_BUCKET` in `wrangler.jsonc`.
-3. Set the secrets `GCP_CLIENT_EMAIL` and `GCP_PRIVATE_KEY` with `npx wrangler secret put NAME`.
-4. `npm run deploy`
-5. Open the site straight away and choose the starting password: the first visitor sets it.
+2. Connect Google Drive (below).
+3. `npm run deploy`
+4. Open the site straight away and choose the starting password: the first visitor sets it.
 
 If Cloudflare builds from GitHub, use build command `npm run build` and deploy command
 `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`.
 
-## Google storage
+## Google Drive
 
-1. In Google Cloud, create a bucket in `us-central1`, `us-east1` or `us-west1` (the regions with a free allowance),
-   Standard class, with public access prevention on.
-2. Create a service account. On that bucket only, give it the role **Storage Object User**.
-3. Create a JSON key for it. `client_email` is `GCP_CLIENT_EMAIL` and `private_key` is `GCP_PRIVATE_KEY`.
-   Then delete the file; never commit it.
+Free (15 GB, shared with the account's Gmail) and needs no card. Use the shop's own Google account throughout.
 
-Backups are in `backups/epoch-N/`: `snapshot.json` is the starting data and the `changes-*.json` files are every change
-after it, in order. D1 can also be put back to any moment of the last 7 days with `npx wrangler d1 time-travel`.
+1. In console.cloud.google.com, in the project **Leather House POS**, enable the **Google Drive API**.
+2. OAuth consent screen: app name `Leather House POS`, audience **External**. Then Audience > **Publish app**; without this the
+   connection stops after 7 days.
+3. Clients > Create client > **Web application**, with the redirect address `https://developers.google.com/oauthplayground`.
+4. In developers.google.com/oauthplayground, open the settings, tick **Use your own OAuth credentials** and paste the client ID and
+   secret. As scope type `https://www.googleapis.com/auth/drive.file` (only files this app makes), then **Authorize APIs**, sign
+   in, and **Exchange authorization code for tokens**.
+5. In Cloudflare, Workers & Pages > deen-leather-pos > Settings > Variables and Secrets, add as type **Secret**:
+   `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
+
+Files go to **Leather House POS** in that Drive. The folders can be renamed or moved. In `Backups`, `set-N-start.json` is the
+starting data and the `set-N-changes-*.json` files are every change after it, in order. D1 can also be put back to any moment of the last 7 days with `npx wrangler d1 time-travel`.
 
 ## Sign-in
 

@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { Category, MeasurementUnit, Product } from '../../types/pos';
 import { CATEGORIES } from '../../types/pos';
-import { uploadPhoto } from '../../lib/auth';
+import { keepUpload, uploadPhoto } from '../../lib/auth';
 import { useActions, useStore } from '../../context/StoreContext';
 import { date, lkr, lkrCompact } from '../../lib/format';
 import { unitLabel, unitShort } from '../../lib/conversions';
@@ -269,6 +269,7 @@ const CsvImportModal: React.FC<CsvImportModalProps> = ({ open, onClose, onImport
   const handleApply = () => {
     if (parsedList.length === 0) return;
     onImport(parsedList);
+    if (file) keepUpload(file);
     setFile(null);
     setParsedList([]);
     setErrorMsg(null);
@@ -667,7 +668,7 @@ const ProductForm: React.FC<{ product: Product | null; onClose: () => void }> = 
                       e.target.value = '';
                       if (!file) return;
                       try {
-                        set('imageUrl', await uploadPhoto(await resizePhoto(file)));
+                        set('imageUrl', await uploadPhoto(await resizePhoto(file), f.name.trim() || 'Product'));
                       } catch {
                         toast('That file is not a photo', 'error');
                       }

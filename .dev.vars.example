@@ -1,4 +1,5 @@
 # Copy to .dev.vars for local development. Real values go in with "npx wrangler secret put NAME".
 # Never commit .dev.vars.
-GCP_CLIENT_EMAIL=
-GCP_PRIVATE_KEY=
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REFRESH_TOKEN=

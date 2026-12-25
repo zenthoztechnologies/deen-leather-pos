@@ -217,7 +217,7 @@ export const changePassword = async (username: string, ownerPassword: string, pa
 /** The server never sees the password, so its length is checked here. */
 export const passwordProblem = (password: string) => (password.length < 10 ? 'Use at least 10 characters' : null);
 
-/* ---------- Google storage ---------- */
+/* ---------- Google Drive ---------- */
 
 export interface StorageStatus {
   connected: boolean;
@@ -227,12 +227,15 @@ export interface StorageStatus {
 export const storageStatus = () => api<StorageStatus>('/api/storage');
 export const backUpNow = () => api<StorageStatus>('/api/backup', { method: 'POST' });
 
-/** Puts a photo in Google storage and returns its link. Offline or not connected: the photo itself, kept with the product as before. */
-export const uploadPhoto = async (dataUrl: string): Promise<string> => {
+/** Puts a photo in Google Drive and returns its link. Offline or not connected: the photo itself, kept with the product. */
+export const uploadPhoto = async (dataUrl: string, name: string): Promise<string> => {
   try {
     const body = await (await fetch(dataUrl)).blob();
-    return (await api<{ url: string }>('/api/photos', { method: 'POST', body })).url;
+    return (await api<{ url: string }>(`/api/photos?name=${encodeURIComponent(name)}`, { method: 'POST', body })).url;
   } catch {
     return dataUrl;
   }
 };
+
+/** Keeps a copy of an imported file in Google Drive. The import itself does not depend on it. */
+export const keepUpload = (file: File) => void api(`/api/uploads?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }).catch(() => {});
