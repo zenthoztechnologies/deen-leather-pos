@@ -238,6 +238,7 @@ export const createSeed = (): StoreData => {
     orders: [],
     shifts: [],
     expenses: [],
+    papers: [],
     settings,
   };
 };

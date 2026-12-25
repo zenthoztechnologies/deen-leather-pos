@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, LayoutDashboard, Lock, ShoppingBag } from 'lucide-react';
-import deenLeather from '../assets/deen-leather.webp';
-import libertyRexine from '../assets/liberty-rexine.webp';
 import { useAuth } from '../context/AuthContext';
+import { LOGOS } from '../data/logos';
 import { LOGINS, type Login as LoginInfo } from '../data/shops';
 import { chooseStartingPassword, needsSetup, openShop, passwordProblem, signIn } from '../lib/auth';
 import { Button, cx, Logo } from '../components/ui';
 
 const [OWNER, ...SHOPS] = LOGINS;
-const LOGOS = { 'deen-leather': deenLeather, 'liberty-rexine': libertyRexine };
 
 /** Three logins: click a shop's logo to open its till, or the owner portal. */
 export const Login: React.FC = () => {

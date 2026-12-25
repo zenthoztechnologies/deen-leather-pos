@@ -19,7 +19,7 @@ interface Meta {
   size?: string;
   modifiedTime?: string;
   parents?: string[];
-  appProperties?: { pos?: string };
+  appProperties?: { pos?: string; slip?: string };
 }
 const FIELDS = 'id,name,mimeType,size,modifiedTime,parents,appProperties';
 
@@ -168,8 +168,12 @@ export const deleteFile = owned(async (request, env) => {
 /** The file itself. Bills are Google documents, which come out as PDF. */
 export const openFile = owned(async (request, env) => {
   const meta = await read(env, validId(new URL(request.url).searchParams.get('id')));
-  const google = meta.mimeType.startsWith('application/vnd.google-apps.');
   if (meta.mimeType === FOLDER) throw new HttpError(400, 'That is a folder');
+  return give(env, meta);
+});
+
+const give = async (env: Env, meta: Meta) => {
+  const google = meta.mimeType.startsWith('application/vnd.google-apps.');
   const res = await drive(env, `${FILES}/${meta.id}${google ? '/export?mimeType=application/pdf' : '?alt=media'}`);
   return new Response(res.body, {
     headers: {
@@ -181,7 +185,78 @@ export const openFile = owned(async (request, env) => {
       'Cache-Control': 'no-store',
     },
   });
-});
+};
+
+const ID = /^[\w-]{1,80}$/;
+const MONTH = /^\d{4}-\d\d$/;
+const word = (v: unknown, pattern: RegExp) => {
+  if (typeof v !== 'string' || !pattern.test(v)) throw new HttpError(400, 'Bad request');
+  return v;
+};
+
+/** The copy saved before, if there is one. */
+const labelled = async (env: Env, key: 'bill' | 'paper', value: string) => {
+  const q = `trashed = false and appProperties has { key='${key}' and value='${value}' }`;
+  const found = await drive(env, `${FILES}?${new URLSearchParams({ q, orderBy: 'createdTime', pageSize: '1', fields: 'files(id)' })}`);
+  return (await found.json<{ files: { id: string }[] }>()).files[0]?.id;
+};
+
+const startsWith = (data: Uint8Array, ...bytes: number[]) => bytes.every((b, i) => data[i] === b);
+const PDF = [0x25, 0x50, 0x44, 0x46];
+
+/** Files the PDF of an invoice or quotation, next to the bills. Any till may do this. */
+export const filePaper = async (request: Request, env: Env) => {
+  await requireUser(request, env);
+  const params = new URL(request.url).searchParams;
+  const paper = word(params.get('paper'), ID);
+  const kind = word(params.get('kind'), /^(invoice|quotation)$/);
+  const month = word(params.get('month'), MONTH);
+  const name = validName(params.get('name'));
+  const customer = params.get('customer');
+  const pdf = await readBody(request, MAX_FILE_BYTES);
+  if (!startsWith(pdf, ...PDF)) throw new HttpError(400, 'That is not a PDF');
+  return reach(env, async () => {
+    const existing = await labelled(env, 'paper', paper);
+    if (existing) {
+      await send(env, { name }, 'application/pdf', pdf, existing);
+      return json({ ok: true });
+    }
+    let parent: string;
+    if (kind === 'invoice' && customer) {
+      let who = '';
+      try {
+        who = decodeURIComponent(request.headers.get('X-Customer') ?? '');
+      } catch {
+        // Not a name; refused below.
+      }
+      parent = await folder(env, `customer-${word(customer, ID)}`, validName(who), await subfolder(env, 'customers'));
+    } else if (kind === 'invoice') parent = await folder(env, `month-${month}`, month, await subfolder(env, 'invoices'));
+    else parent = await folder(env, `quotes-${month}`, month, await subfolder(env, 'quotations'));
+    await send(env, { name, parents: [parent], appProperties: { paper } }, 'application/pdf', pdf);
+    return json({ ok: true });
+  });
+};
+
+/** A payment slip for an invoice, from any till. */
+export const addSlip = async (request: Request, env: Env) => {
+  await requireUser(request, env);
+  const name = validName(new URL(request.url).searchParams.get('name'));
+  const file = await readBody(request, MAX_FILE_BYTES);
+  const type = startsWith(file, ...PDF) ? 'application/pdf' : startsWith(file, 0xff, 0xd8, 0xff) ? 'image/jpeg' : null;
+  if (!type) throw new HttpError(400, 'Slips can be photos or PDF files');
+  return reach(env, async () => json({ id: await send(env, { name, parents: [await subfolder(env, 'bills')], appProperties: { slip: '1' } }, type, file) }));
+};
+
+/** Tills can open slips, and nothing else in the Drive. */
+export const openSlip = async (request: Request, env: Env) => {
+  await requireUser(request, env);
+  const id = validId(new URL(request.url).searchParams.get('id'));
+  return reach(env, async () => {
+    const meta = await read(env, id);
+    if (!meta.appProperties?.slip) throw new HttpError(404, 'Slip not found');
+    return give(env, meta);
+  });
+};
 
 /**
  * Files a bill, or replaces the copy filed before when the bill was changed. Any till may do this.
@@ -190,24 +265,18 @@ export const openFile = owned(async (request, env) => {
 export const fileBill = async (request: Request, env: Env) => {
   await requireUser(request, env);
   const body = await readJson(request, 300_000);
-  const word = (v: unknown, pattern: RegExp) => {
-    if (typeof v !== 'string' || !pattern.test(v)) throw new HttpError(400, 'Bad request');
-    return v;
-  };
-  const order = word(body.order, /^[\w-]{1,80}$/);
-  const month = word(body.month, /^\d{4}-\d\d$/);
+  const order = word(body.order, ID);
+  const month = word(body.month, MONTH);
   const html = word(body.html, /^<html>/);
   const name = validName(body.name);
   return reach(env, async () => {
-    const q = `trashed = false and appProperties has { key='bill' and value='${order}' }`;
-    const found = await drive(env, `${FILES}?${new URLSearchParams({ q, orderBy: 'createdTime', pageSize: '1', fields: 'files(id)' })}`);
-    const existing = (await found.json<{ files: { id: string }[] }>()).files[0]?.id;
+    const existing = await labelled(env, 'bill', order);
     if (existing) {
       await send(env, { name }, 'text/html', html, existing);
       return json({ ok: true });
     }
     const parent = body.customerId
-      ? await folder(env, `customer-${word(body.customerId, /^[\w-]{1,80}$/)}`, validName(body.customerName), await subfolder(env, 'customers'))
+      ? await folder(env, `customer-${word(body.customerId, ID)}`, validName(body.customerName), await subfolder(env, 'customers'))
       : await folder(env, `month-${month}`, month, await subfolder(env, 'invoices'));
     await send(env, { name, mimeType: DOC, parents: [parent], appProperties: { bill: order } }, 'text/html', html);
     return json({ ok: true });

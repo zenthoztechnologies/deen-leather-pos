@@ -1,5 +1,5 @@
 import { changePassword, cleanUp, login, setup, status } from './auth';
-import { changeFile, deleteFile, driveSpace, fileBill, listFiles, newFolder, openFile, uploadFile } from './files';
+import { addSlip, changeFile, deleteFile, driveSpace, fileBill, filePaper, listFiles, newFolder, openFile, openSlip, uploadFile } from './files';
 import { addPhoto, addUpload, backUp, backUpFull, backUpNow, getPhoto, storageStatus } from './google';
 import { HttpError, json } from './http';
 import { putSnapshot, sync } from './sync';
@@ -27,6 +27,12 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return addUpload(request, env);
     case 'POST /api/bills':
       return fileBill(request, env);
+    case 'POST /api/papers':
+      return filePaper(request, env);
+    case 'POST /api/slips':
+      return addSlip(request, env);
+    case 'GET /api/slips':
+      return openSlip(request, env);
     case 'GET /api/drive':
       return listFiles(request, env);
     case 'GET /api/drive/space':

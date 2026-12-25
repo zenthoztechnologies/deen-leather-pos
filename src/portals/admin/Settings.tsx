@@ -5,6 +5,7 @@ import { useActions, useStore } from '../../context/StoreContext';
 import { Badge, Button, Field, Modal, PageHeader, Panel, Segmented, Toggle, useToast } from '../../components/ui';
 import { AppearancePanel, PrinterPanel, ShortcutsPanel, SyncPanel } from '../../components/DeviceSettings';
 import { adminPage } from './shared';
+import { LetterheadPanel, NumbersPanel } from './PaperSettings';
 import { AccessPanel, StoragePanel } from './AccessPanel';
 import { DEFAULT_CONVERSION_SETTINGS, convertToBaseUnit, type ConversionSettings } from '../../lib/conversions';
 import { lkr } from '../../lib/format';
@@ -389,6 +390,9 @@ export const Settings: React.FC = () => {
             </div>
           </div>
         </Panel>
+
+        <LetterheadPanel />
+        <NumbersPanel />
 
         {/* Outlets in Kandy */}
         <Panel title="Stores" subtitle="Both stores located in Kandy with central depot" className="xl:col-span-2">

@@ -30,6 +30,7 @@ const CASHIER_ACTIONS = new Set([
   'closeShift',
   'upsertCustomer',
   'upsertProduct',
+  'savePaper',
 ]);
 const CASHIER_SETTINGS = new Set(['paperWidth', 'autoPrint']);
 

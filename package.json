@@ -24,8 +24,10 @@
     "wrangler": "^4.177.0"
   },
   "dependencies": {
+    "html2canvas-pro": "^2.7.0",
     "jsbarcode": "^3.12.3",
     "lucide-react": "^1.65.0",
+    "pdf-lib": "^1.17.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

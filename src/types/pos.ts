@@ -50,6 +50,75 @@ export interface Outlet {
   phone: string;
   vatRegNo: string;
   isWarehouse?: boolean;
+  /** What the owner set for this shop's invoices and quotations. */
+  letterhead?: Letterhead;
+  /** How this shop's papers are numbered; the system's own format when not set. */
+  numbering?: { invoice?: NumberRule; quotation?: NumberRule };
+}
+
+export interface NumberRule {
+  /** May hold {YYYY}, {YY}, {MM} and {DD}. */
+  prefix: string;
+  start: number;
+  digits: number;
+}
+
+export interface Letterhead {
+  name?: string;
+  tagline?: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  regNo?: string;
+  /** Pictures are kept as data URLs, so papers can be made with no internet. */
+  logo?: string;
+  signature?: string;
+  signedBy?: string;
+  footer?: string;
+  bank?: string;
+  invoiceTerms?: string;
+  quotationTerms?: string;
+  colour?: string;
+}
+
+export interface PaperLine {
+  id: string;
+  productId?: string;
+  name: string;
+  qty: number;
+  unit: string;
+  price: number;
+}
+
+/** unpaid, credit, paid, cancelled: invoices. open, accepted, cancelled: quotations. */
+export type PaperStatus = 'unpaid' | 'credit' | 'paid' | 'cancelled' | 'open' | 'accepted';
+
+/** An invoice or quotation. */
+export interface SalesPaper {
+  id: string;
+  kind: 'invoice' | 'quotation';
+  number: string;
+  outletId: string;
+  date: string; // ISO
+  until?: string; // pay by, or valid until
+  customerId?: string;
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  customerAddress?: string;
+  lines: PaperLine[];
+  discount: number;
+  vat: number; // percent
+  note?: string;
+  status: PaperStatus;
+  /** The sale this invoice is for. Its items and payment are then taken from the sale. */
+  orderId?: string;
+  /** Payment slips and other files, kept in Google Drive. */
+  slips: { id: string; name: string }[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Product {
@@ -324,6 +393,7 @@ export interface StoreData {
   orders: Order[];
   shifts: Shift[];
   expenses: Expense[];
+  papers: SalesPaper[];
   settings: Settings;
 }
 

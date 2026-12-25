@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Clock, History, Receipt, Search, Settings as SettingsIcon, ShoppingBag, Users, Wallet } from 'lucide-react';
+import { Clock, Files, History, Receipt, Search, Settings as SettingsIcon, ShoppingBag, Users, Wallet } from 'lucide-react';
 import { Shell, type NavItem } from '../../components/Shell';
 import { useStore, useTill } from '../../context/StoreContext';
 import { time } from '../../lib/format';
@@ -7,11 +7,12 @@ import { CartProvider, useCartDispatch } from './cart';
 import { Sell } from './Sell';
 import { CashierCustomers, CashierSettings, SalesToday, ShiftPage, StartShift } from './CashierPages';
 import { PendingBills } from './PendingBills';
+import { Papers } from '../../components/Papers';
 import { BillHistory } from '../../components/BillHistory';
 import { SyncBadge, ThemeButton } from '../../components/DeviceSettings';
 import { GlobalSearch, useSearchHotkey } from '../../components/GlobalSearch';
 
-type Tab = 'sell' | 'pending' | 'sales' | 'history' | 'customers' | 'shift' | 'settings';
+type Tab = 'sell' | 'pending' | 'sales' | 'history' | 'papers' | 'customers' | 'shift' | 'settings';
 
 const LiveClock: React.FC = () => {
   const [now, setNow] = useState(() => new Date());
@@ -59,6 +60,7 @@ export default function CashierPortal() {
     { id: 'pending', label: 'Unpaid Bills', icon: Clock, badge: pendingCount || undefined },
     { id: 'sales', label: 'Sales Today', icon: Receipt },
     { id: 'history', label: 'History', icon: History },
+    { id: 'papers', label: 'Invoices', icon: Files },
     { id: 'customers', label: 'Customers', icon: Users },
     { id: 'shift', label: 'Cash Shift', icon: Wallet },
     { id: 'settings', label: 'Settings', icon: SettingsIcon },
@@ -114,6 +116,8 @@ export default function CashierPortal() {
           <CashierSettings />
         ) : tab === 'history' ? (
           <BillHistory outletId={outlet.id} onNewBill={() => setTab('sell')} />
+        ) : tab === 'papers' ? (
+          <Papers outletId={outlet.id} />
         ) : !shift ? (
           <StartShift />
         ) : tab === 'sell' ? (

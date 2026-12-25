@@ -1,11 +1,13 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EyeOff, Printer, Share2, ShoppingBag } from 'lucide-react';
 import type { CartLine, Order, Product } from '../types/pos';
 import { useStore } from '../context/StoreContext';
-import { dateTime, lkr } from '../lib/format';
+import { dateTime } from '../lib/format';
 import { getEffectiveUnitPrice, lineNet } from '../lib/totals';
 import { directPrinting, openCashDrawer, printReceiptDirect } from '../lib/printer';
 import { METHOD_LABEL } from '../lib/bills';
+import { paperForOrder, viewOf } from '../lib/documents';
+import { PaperPages, PaperPreview, usePageRows } from './PaperPages';
 import { Badge, Button, cx, Modal, PrintPortal, useToast } from './ui';
 
 const money = (n: number) => n.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -47,7 +49,7 @@ export const PaymentBadge: React.FC<{ order: Order }> = ({ order }) => (
   </Badge>
 );
 
-export const ReceiptView: React.FC<{ order: Order; format?: 'thermal' | 'a4'; hideNames?: boolean }> = ({ order, format = 'thermal', hideNames }) => {
+export const ReceiptView: React.FC<{ order: Order; hideNames?: boolean }> = ({ order, hideNames }) => {
   const { outlets, settings, products } = useStore();
   const outlet = outlets.find((o) => o.id === order.outletId) || outlets[0];
 
@@ -57,117 +59,6 @@ export const ReceiptView: React.FC<{ order: Order; format?: 'thermal' | 'a4'; hi
       <span className="tabular-nums">{r}</span>
     </div>
   );
-
-  if (format === 'a4') {
-    return (
-      <div className="mx-auto w-full max-w-2xl min-w-[320px] bg-white p-4 text-xs text-slate-800 shadow-lg sm:p-8 print:m-0 print:p-0 print:shadow-none">
-        {/* A4 Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-6">
-          <div>
-            <h1 className="font-brand text-2xl font-bold tracking-tight text-slate-900">{outlet.brand ?? settings.businessName}</h1>
-            <p className="text-slate-500">{settings.tagline || 'Leather, Upholstery & Carpet Specialists'}</p>
-            <p className="mt-1 text-slate-600">Address: {outlet.address}</p>
-            <p className="text-slate-600">Tel: {outlet.phone}</p>
-          </div>
-          <div className="text-right">
-            <span className="inline-block rounded-lg bg-brand-50 px-3 py-1 font-mono text-sm font-bold text-brand-700 ring-1 ring-brand-200">
-              INVOICE / BILL
-            </span>
-            <div className="mt-2 text-base font-bold text-slate-900">{order.invoiceNo}</div>
-            <div className="text-slate-500">Date: {dateTime(order.createdAt)}</div>
-            <div className="mt-1 font-semibold text-slate-700">Cashier: {order.cashierName}</div>
-          </div>
-        </div>
-
-        {/* Customer details */}
-        <div className="my-4 rounded-xl bg-slate-50 p-3 ring-1 ring-slate-100">
-          <div className="font-bold text-slate-700">Billed To:</div>
-          <div className="text-sm font-semibold text-slate-900">{order.customerName || 'Walk-in Retail Customer'}</div>
-          {order.customerPhone && <div className="text-slate-500">Phone: {order.customerPhone}</div>}
-        </div>
-
-        {/* Line items table */}
-        <table className="w-full text-left border-collapse my-4">
-          <thead>
-            <tr className="border-b border-slate-300 bg-slate-100/70 text-[11px] font-bold uppercase text-slate-600">
-              <th className="p-2">Item Description</th>
-              <th className="p-2 text-center">Cut / Measurement</th>
-              <th className="p-2 text-right">Unit Rate</th>
-              <th className="p-2 text-right">Net Amount</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200">
-            {order.lines.map((l, idx) => (
-              <tr key={idx}>
-                <td className="p-2">
-                  <div className="font-bold text-slate-900">{lineLabel(l, products, hideNames)}</div>
-                  {!hideNames && (
-                    <div className="text-[11px] text-slate-500">
-                      {l.brand} {l.colour ? `· ${l.colour}` : ''}
-                    </div>
-                  )}
-                </td>
-                <td className="p-2 text-center">
-                  <span className="font-bold text-brand-700">{l.displayQtyString}</span>
-                  {l.soldUnit !== l.baseUnit && (
-                    <div className="text-[10px] text-slate-400">({l.qty} {l.baseUnit}s)</div>
-                  )}
-                </td>
-                <td className="p-2 text-right tabular-nums">
-                  {lkr(getEffectiveUnitPrice(l))}
-                  {lineDiscountNote(l) && <span className="text-emerald-600 block text-[10px]">{lineDiscountNote(l)}</span>}
-                </td>
-                <td className="p-2 text-right font-bold text-slate-900 tabular-nums">
-                  {lkr(lineNet(l))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        {/* Totals */}
-        <div className="flex justify-end pt-2">
-          <div className="w-64 space-y-1.5 text-right border-t border-slate-300 pt-3">
-            <div className="flex justify-between text-slate-600">
-              <span>Subtotal:</span>
-              <span className="tabular-nums">{lkr(order.subtotal)}</span>
-            </div>
-            {order.discount > 0 && (
-              <div className="flex justify-between text-emerald-600 font-semibold">
-                <span>Discount:</span>
-                <span className="tabular-nums">−{lkr(order.discount)}</span>
-              </div>
-            )}
-            {order.tax > 0 && (
-              <div className="flex justify-between text-slate-600">
-                <span>VAT:</span>
-                <span className="tabular-nums">{lkr(order.tax)}</span>
-              </div>
-            )}
-            <div className="flex justify-between border-t border-slate-900 pt-2 text-base font-bold text-slate-900">
-              <span>TOTAL DUE:</span>
-              <span className="tabular-nums">{lkr(order.total)}</span>
-            </div>
-            <div className="flex justify-between text-xs text-slate-600 pt-1">
-              <span>Settlement:</span>
-              <span className="font-semibold capitalize">{methodLabel[order.method]}</span>
-            </div>
-          </div>
-        </div>
-
-        {order.note && (
-          <div className="mt-6 rounded-xl bg-amber-50 p-3 text-xs italic text-amber-900 ring-1 ring-amber-200">
-            <strong>Notes / Instructions: </strong> {order.note}
-          </div>
-        )}
-
-        <div className="mt-8 border-t border-dashed border-slate-300 pt-4 text-center text-xs text-slate-500">
-          <p>{settings.receiptFooter}</p>
-          <p className="mt-1 font-semibold text-slate-700">Thank you for your business! {outlet.brand ?? settings.businessName}.</p>
-        </div>
-      </div>
-    );
-  }
 
   // Thermal 80mm / 58mm Receipt View
   return (
@@ -284,6 +175,12 @@ export const ReceiptModal: React.FC<{ order: Order; onClose: () => void; autoPri
   const [format, setFormat] = useState<'thermal' | 'a4'>('thermal');
   const [hideNames, setHideNames] = useState(settings.hideProductNamesOnBill ?? false);
 
+  const view = useMemo(
+    () => viewOf({ ...paperForOrder(order), id: order.id, createdAt: order.createdAt }, { orders: [order], outlets, products, settings }, hideNames),
+    [order, outlets, products, settings, hideNames]
+  );
+  const { pages, ruler } = usePageRows(view);
+
   const handlePrint = () => print(order, { hideNames, format });
 
   // Right after a sale: print automatically if set, and open the cash drawer when this device has one.
@@ -364,11 +261,19 @@ export const ReceiptModal: React.FC<{ order: Order; onClose: () => void; autoPri
       }
     >
       <div className="paper flex justify-center overflow-x-auto rounded-2xl bg-slate-100/50 p-2 sm:p-4">
-        <ReceiptView order={order} format={format} hideNames={hideNames} />
+        {format === 'a4' ? <PaperPreview view={view} pages={pages} /> : <ReceiptView order={order} hideNames={hideNames} />}
       </div>
 
+      {format === 'a4' && ruler}
       <PrintPortal>
-        <ReceiptView order={order} format={format} hideNames={hideNames} />
+        {format === 'a4' ? (
+          <>
+            <style>{'@page { size: A4; margin: 0 }'}</style>
+            <PaperPages view={view} pages={pages} />
+          </>
+        ) : (
+          <ReceiptView order={order} hideNames={hideNames} />
+        )}
       </PrintPortal>
     </Modal>
   );

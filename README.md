@@ -53,6 +53,11 @@ app. Every settled bill is saved by itself as a document: under `Customer bills`
 `Invoices` by month. Exported reports go to `Reports`. Files added directly in Google Drive do not show in the tab, since the
 app only reaches what it made.
 
+**Invoices & Quotes** makes invoices from a sale or by hand, and quotations that can become invoices. A new invoice is also
+recorded as an unpaid sale unless that is switched off. Each one can be saved as an A4 PDF, printed on A4 or on the receipt
+roll, and have payment slips added to it; the PDF is saved in Drive by itself. The letterhead and the numbers of each shop
+are set under Settings. PDFs are made in the browser (`src/lib/pdf.ts`).
+
 Besides the nightly backup, a complete copy is saved in `Full backups` every Monday and Thursday morning. The newest 3 are
 kept; older ones go to Drive's bin once a newer copy is complete. In each, `start.json` plus the `changes-*.json` files in
 order are all the shop data.

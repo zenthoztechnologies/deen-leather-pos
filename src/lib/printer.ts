@@ -1,6 +1,7 @@
 import type { Order, Outlet, Product, Settings } from '../types/pos';
 import { getEffectiveUnitPrice, lineNet } from './totals';
-import { dateTime } from './format';
+import type { PaperView } from './documents';
+import { date, dateTime } from './format';
 import { getDevice, setDevice, type DevicePrefs } from './device';
 
 /*
@@ -175,6 +176,36 @@ export const buildReceipt = (order: Order, ctx: ReceiptContext, openDrawer: bool
   if (openDrawer) d.openDrawer();
   return d.build();
 };
+
+/** An invoice or quotation on the receipt roll. */
+const buildPaper = (v: PaperView, settings: Settings) => {
+  const d = new Doc(settings.paperWidth === '58mm' ? 32 : 48);
+  const p = v.paper;
+  d.raw(CMD.big).raw(CMD.boldOn).center(v.head.name, 2).raw(CMD.normal).raw(CMD.boldOff);
+  d.center(v.head.address).center(`Tel: ${v.head.phone}`).rule();
+  d.raw(CMD.boldOn).center(v.title).raw(CMD.boldOff);
+  if (v.status === 'cancelled') d.center('*** CANCELLED ***');
+  d.pair('Number:', v.number).pair('Date:', date(p.date));
+  if (p.until) d.pair(p.kind === 'invoice' ? 'Pay by:' : 'Valid until:', date(p.until));
+  if (p.customerName) d.pair('Customer:', p.customerName);
+  d.rule();
+  for (const l of v.lines) {
+    d.raw(CMD.boldOn).wrap(l.name).raw(CMD.boldOff);
+    d.pair(`  ${l.qty} @ ${money(l.rate)}`, money(l.amount));
+  }
+  d.rule().pair('Subtotal:', money(v.totals.subtotal));
+  if (v.totals.discount > 0) d.pair('Discount:', `-${money(v.totals.discount)}`);
+  if (v.totals.tax > 0) d.pair('VAT:', money(v.totals.tax));
+  d.raw(CMD.boldOn).pair('TOTAL:', `LKR ${money(v.totals.total)}`).raw(CMD.boldOff);
+  if (v.payment) d.pair('Paid by:', v.payment);
+  if (v.due !== undefined && v.status !== 'cancelled') d.pair('Balance due:', money(v.due));
+  if (p.note) d.rule().wrap(`Note: ${p.note}`);
+  d.rule();
+  for (const l of v.head.footer.split('\n')) d.center(l);
+  return d.cut().build();
+};
+
+export const printPaperDirect = (v: PaperView, settings: Settings) => send(buildPaper(v, settings));
 
 const buildTestPage = (settings: Settings) => {
   const d = new Doc(settings.paperWidth === '58mm' ? 32 : 48);

@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Clock,
   FileText,
+  Files,
   HardDrive,
   History,
   Landmark,
@@ -26,6 +27,7 @@ import { Products } from './Products';
 import { Customers } from './Customers';
 import { CashUps } from './CashUps';
 import { Labels } from './Labels';
+import { Papers } from '../../components/Papers';
 import { Drive } from './Drive';
 import { Settings } from './Settings';
 import { Accounts } from './Accounts';
@@ -60,7 +62,8 @@ export default function AdminPortal() {
   const nav: NavItem<AdminTab>[] = [
     { id: 'dashboard', label: 'Overview', icon: LayoutDashboard },
     { id: 'pending', label: 'Unpaid Bills', icon: Clock, badge: pendingBillsCount || undefined },
-    { id: 'sales', label: 'Sales & Invoices', icon: Receipt },
+    { id: 'sales', label: 'Sales Report', icon: Receipt },
+    { id: 'papers', label: 'Invoices & Quotes', icon: Files },
     { id: 'history', label: 'Bill History', icon: History },
     { id: 'accounts', label: 'Accounts & P&L', icon: Calculator },
     { id: 'tax', label: 'Tax & IRD Portal', icon: Landmark },
@@ -126,6 +129,7 @@ export default function AdminPortal() {
         {tab === 'dashboard' && <Dashboard store={store} setStore={setStore} go={go} />}
         {tab === 'pending' && <PendingBills />}
         {tab === 'sales' && <SalesReport store={store} setStore={setStore} />}
+        {tab === 'papers' && <Papers />}
         {tab === 'history' && <BillHistory />}
         {tab === 'accounts' && <Accounts store={store} setStore={setStore} />}
         {tab === 'tax' && <TaxPortal store={store} setStore={setStore} />}

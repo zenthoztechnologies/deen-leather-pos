@@ -10,10 +10,10 @@ import { answer, files, google, inFolder } from './fake-google.mjs';
 
 let mf, db, out;
 const key = (c) => c.repeat(64);
-const call = async (path, { token, body, raw, ip = '1.1.1.1', method } = {}) => {
+const call = async (path, { token, body, raw, ip = '1.1.1.1', method, headers } = {}) => {
   const res = await mf.dispatchFetch(`http://pos.test${path}`, {
     method: method ?? (body !== undefined || raw !== undefined ? 'POST' : 'GET'),
-    headers: { 'CF-Connecting-IP': ip, ...(token && { Authorization: `Bearer ${token}` }) },
+    headers: { 'CF-Connecting-IP': ip, ...(token && { Authorization: `Bearer ${token}` }), ...headers },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
   });
   const text = await res.text();
@@ -220,6 +220,25 @@ test('tills file bills by month or customer, and a changed bill replaces its cop
   assert.equal((await bill({ order: "x' or '" })).status, 400);
   assert.equal((await call('/api/bills', { body: {} })).status, 401);
   assert.match((await call(`/api/drive/file?id=${saved.id}`, { token: owner })).body, /^%PDF/);
+});
+
+test('invoice and quotation PDFs replace their earlier copy, and tills open slips but nothing else', async () => {
+  const pdf = (query, headers) => call(`/api/papers?month=2026-12&${query}`, { token: till, raw: '%PDF-1 a', headers });
+  assert.equal((await pdf('paper=doc-1&kind=invoice&name=Invoice 1.pdf')).status, 200);
+  assert.equal((await pdf('paper=doc-1&kind=invoice&name=Invoice 1.pdf')).status, 200);
+  assert.equal(inFolder('month-2026-12').filter((f) => f.name === 'Invoice 1.pdf').length, 1);
+  assert.equal((await pdf('paper=doc-2&kind=quotation&name=Q.pdf')).status, 200);
+  assert.deepEqual(inFolder('quotes-2026-12').map((f) => f.name), ['Q.pdf']);
+  assert.equal((await pdf('paper=doc-3&kind=invoice&name=C.pdf&customer=cus-7', { 'X-Customer': encodeURIComponent('Rizvi & Sons') })).status, 200);
+  assert.ok(inFolder('customer-cus-7').some((f) => f.name === 'C.pdf'));
+  assert.equal((await call('/api/papers?paper=d&kind=invoice&month=2026-12&name=x', { token: till, raw: '<html>' })).status, 400);
+  assert.equal((await pdf('paper=d&kind=other&name=x')).status, 400);
+
+  const slip = await call('/api/slips?name=Slip.pdf', { token: till, raw: '%PDF-1 slip' });
+  assert.equal((await call(`/api/slips?id=${slip.body.id}`, { token: till })).body, '%PDF-1 slip');
+  assert.equal((await call('/api/slips?name=x.html', { token: till, raw: '<script>' })).status, 400);
+  assert.equal((await call(`/api/slips?id=${inFolder('backups')[0].id}`, { token: till })).status, 404);
+  assert.equal((await call(`/api/slips?id=${slip.body.id}`)).status, 401);
 });
 
 test('exported reports are kept under Reports', async () => {

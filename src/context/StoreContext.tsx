@@ -11,6 +11,7 @@ import type {
   Shift,
   StoreData,
   CartLine,
+  SalesPaper,
   Supplier,
   SupplierBill,
   OrderStatus,
@@ -20,6 +21,7 @@ import type {
   PurchaseOrderStatus,
 } from '../types/pos';
 import { queueBill, saveBills } from '../lib/bills';
+import { nextSeq, numberFormat, ruleOf, unusedNumber, usedNumbers } from '../lib/numbering';
 import { createSeed, invoiceDate, OUTLETS, productPhoto, PRODUCTS, RETIRED_PRODUCT_IDS, STORE_VERSION } from '../data/seed';
 import { cartTotals, summarizeShift } from '../lib/totals';
 import type { ConversionSettings } from '../lib/conversions';
@@ -101,7 +103,9 @@ type Action =
   | { type: 'addExpense'; expense: Expense }
   | { type: 'deleteExpense'; expenseId: string }
   | { type: 'bulkUpsertProducts'; products: Product[] }
-  | { type: 'outlet'; outlet: Outlet };
+  | { type: 'outlet'; outlet: Outlet }
+  | { type: 'savePaper'; paper: SalesPaper }
+  | { type: 'deletePaper'; paperId: string };
 
 const reducer = (s: StoreData, a: Action): StoreData => {
   switch (a.type) {
@@ -109,7 +113,7 @@ const reducer = (s: StoreData, a: Action): StoreData => {
       return a.data;
 
     case 'addOrder': {
-      const { order } = a;
+      const order = { ...a.order, invoiceNo: unusedNumber(a.order.invoiceNo, usedNumbers(s, 'invoice')) };
       // Deduct stock for each product on the order
       const qtyById = new Map<string, number>();
       for (const l of order.lines) {
@@ -496,6 +500,19 @@ const reducer = (s: StoreData, a: Action): StoreData => {
       return { ...s, products: [...updated, ...newItems] };
     }
 
+    case 'savePaper': {
+      const { paper } = a;
+      const isNew = !s.papers.some((p) => p.id === paper.id);
+      const number = isNew && !paper.orderId ? unusedNumber(paper.number, usedNumbers(s, paper.kind)) : paper.number;
+      return {
+        ...s,
+        papers: isNew ? [{ ...paper, number }, ...s.papers] : s.papers.map((p) => (p.id === paper.id ? paper : p)),
+      };
+    }
+
+    case 'deletePaper':
+      return { ...s, papers: s.papers.filter((p) => p.id !== a.paperId) };
+
     case 'outlet':
       return { ...s, outlets: s.outlets.map((o) => (o.id === a.outlet.id ? a.outlet : o)) };
   }
@@ -545,6 +562,7 @@ const normalize = (data: StoreData): StoreData => ({
   purchaseOrders: data.purchaseOrders ?? [],
   goodsReceipts: data.goodsReceipts ?? [],
   expenses: data.expenses ?? [],
+  papers: data.papers ?? [],
   settings: {
     hideProductNamesOnBill: false,
     tinNumber: '102849501-7000',
@@ -593,6 +611,9 @@ export interface CheckoutInput {
   chequeDueDate?: string;
   note?: string;
   cashierName: string;
+  /** For a customer who is not saved. */
+  customerName?: string;
+  customerPhone?: string;
 }
 
 const makeActions = (dispatch: React.Dispatch<Action>, ref: React.RefObject<StoreData>) => {
@@ -605,6 +626,14 @@ const makeActions = (dispatch: React.Dispatch<Action>, ref: React.RefObject<Stor
     return `${prefix}${String(seq).padStart(3, '0')}`;
   };
 
+  const nextPaperNo = (outlet: Outlet, kind: SalesPaper['kind'], now: Date) => {
+    const rule = ruleOf(outlet, kind);
+    const { prefix, format } = numberFormat(rule, now);
+    const seq = Math.max(nextSeq(rule, usedNumbers(ref.current!, kind), now), (issued.get(`${kind} ${prefix}`) ?? 0) + 1);
+    issued.set(`${kind} ${prefix}`, seq);
+    return format(seq);
+  };
+
   return {
   checkout(input: CheckoutInput): Order {
     const s = ref.current!;
@@ -612,8 +641,8 @@ const makeActions = (dispatch: React.Dispatch<Action>, ref: React.RefObject<Stor
     const shift = s.shifts.find((sh) => sh.outletId === outlet.id && !sh.closedAt);
     const now = new Date();
     const isRemote = input.source === 'remote_owner';
-    const prefix = isRemote ? `${outlet.code}-REMOTE-` : `${outlet.code}-${invoiceDate(now)}-`;
-    const invoiceNo = nextNo(prefix, s.orders.map((o) => o.invoiceNo));
+    const invoiceNo =
+      isRemote && !outlet.numbering?.invoice ? nextNo(`${outlet.code}-REMOTE-`, s.orders.map((o) => o.invoiceNo)) : nextPaperNo(outlet, 'invoice', now);
     const totals = cartTotals(input.lines, { cartDiscountAmount: input.customDiscount, customTotal: input.customTotal });
 
     const status: OrderStatus = input.status ?? statusForPayment(input.paid);
@@ -625,8 +654,8 @@ const makeActions = (dispatch: React.Dispatch<Action>, ref: React.RefObject<Stor
       shiftId: isRemote ? 'no-shift' : (shift?.id ?? 'no-shift'),
       cashierName: input.cashierName,
       customerId: input.customer?.id,
-      customerName: input.customer?.name,
-      customerPhone: input.customer?.phone,
+      customerName: input.customer?.name ?? input.customerName,
+      customerPhone: input.customer?.phone ?? input.customerPhone,
       lines: input.lines,
       subtotal: totals.subtotal,
       discount: totals.discount,
@@ -651,6 +680,26 @@ const makeActions = (dispatch: React.Dispatch<Action>, ref: React.RefObject<Stor
     };
     dispatch({ type: 'addOrder', order });
     return order;
+  },
+
+  /** Saves an invoice or quotation; a new one gets its number here. */
+  savePaper(paper: Omit<SalesPaper, 'id' | 'number' | 'createdAt'> & Partial<Pick<SalesPaper, 'id' | 'number' | 'createdAt'>>): SalesPaper {
+    const s = ref.current!;
+    const now = new Date();
+    const outlet = s.outlets.find((o) => o.id === paper.outletId) ?? s.outlets[0];
+    const full: SalesPaper = {
+      ...paper,
+      id: paper.id ?? `doc-${now.getTime().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      number: paper.number ?? nextPaperNo(outlet, paper.kind, now),
+      createdAt: paper.createdAt ?? now.toISOString(),
+      ...(paper.id && { updatedAt: now.toISOString() }),
+    };
+    dispatch({ type: 'savePaper', paper: full });
+    return full;
+  },
+
+  deletePaper(paperId: string) {
+    dispatch({ type: 'deletePaper', paperId });
   },
 
   updateOrder(order: Order) {
