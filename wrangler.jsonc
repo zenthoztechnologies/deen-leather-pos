@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "deen-leather-pos",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-24",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/photos/*"]
+  },
+  "d1_databases": [
+    // "wrangler d1 create" prints the database_id: add it here (see README).
+    { "binding": "DB", "database_name": "deen-leather-pos", "migrations_dir": "migrations" }
+  ],
+  // Run next to the database, since most requests make several queries.
+  "placement": { "mode": "smart" },
+  // Nightly backup to Google Cloud Storage: 19:30 UTC is 1:00 am in Sri Lanka.
+  "triggers": { "crons": ["30 19 * * *"] },
+  "vars": {
+    // Name of the Google Cloud Storage bucket. Empty = photos stay on the devices and no backups.
+    "GCS_BUCKET": ""
+  },
+  // Set with "wrangler secret put"; locally they come from .dev.vars.
+  "secrets": { "required": ["SETUP_CODE", "GCP_CLIENT_EMAIL", "GCP_PRIVATE_KEY"] },
+  "observability": { "enabled": true, "traces": { "enabled": true } }
+}

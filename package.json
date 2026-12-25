@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "wrangler d1 migrations apply DB --local && wrangler dev",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "sync:dev": "node scripts/sync-dev.mjs"
+    "check": "wrangler types && tsc -p worker && tsc",
+    "test": "node --test \"test/*.test.mjs\"",
+    "deploy": "npm run check && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -17,7 +20,8 @@
     "@vitejs/plugin-react": "^6.1.2",
     "tailwindcss": "^4.3.3",
     "typescript": "~7.0.2",
-    "vite": "^8.3.5"
+    "vite": "^8.3.5",
+    "wrangler": "^4.177.0"
   },
   "dependencies": {
     "jsbarcode": "^3.12.3",

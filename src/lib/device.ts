@@ -7,7 +7,7 @@ import { useSyncExternalStore } from 'react';
 
 export type ThemePref = 'light' | 'dark' | 'system';
 export type DeviceRole = 'counter' | 'owner';
-export type PrinterConnection = 'browser' | 'usb' | 'bluetooth' | 'network';
+export type PrinterConnection = 'browser' | 'usb' | 'network';
 export type UsbMode = 'windows' | 'webusb' | 'serial';
 export type NetworkProtocol = 'epos' | 'raw';
 
@@ -20,9 +20,6 @@ export interface DevicePrefs {
   usbName?: string;
   /** Windows printer used through the print helper. */
   printerName?: string;
-  /** USB or Bluetooth printer chosen in the Android app. */
-  appPrinterId?: string;
-  appPrinterName?: string;
   serialBaud: number;
   networkProtocol: NetworkProtocol;
   networkHost: string;
@@ -52,7 +49,11 @@ export const DEFAULT_DEVICE: DevicePrefs = {
 const read = (): DevicePrefs => {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_DEVICE, ...(JSON.parse(raw) as Partial<DevicePrefs>) };
+    if (raw) {
+      const saved = { ...DEFAULT_DEVICE, ...(JSON.parse(raw) as Partial<DevicePrefs>) };
+      // Bluetooth printing belonged to the old Android app.
+      return ['browser', 'usb', 'network'].includes(saved.connection) ? saved : { ...saved, connection: 'browser' };
+    }
   } catch {
     // Blocked storage: use defaults for this visit.
   }
@@ -94,25 +95,8 @@ const subscribe = (l: () => void) => {
 
 export const useDevice = () => useSyncExternalStore(subscribe, getDevice, getDevice);
 
-/** The Deen Leather POS Android app exposes this bridge to the page. */
-export interface AndroidBridge {
-  version(): string;
-  printPage(): void;
-  listPrinters(): string;
-  print(callbackId: string, targetJson: string, base64: string): void;
-  bluetoothState?(): 'unsupported' | 'denied' | 'off' | 'on';
-  enableBluetooth?(): void;
-  openBluetoothSettings?(): void;
-}
-export const androidApp = (): AndroidBridge | undefined =>
-  typeof window !== 'undefined' ? (window as unknown as { DeenLeatherAndroid?: AndroidBridge }).DeenLeatherAndroid : undefined;
-
 // Apply the saved look before React paints, and follow the OS when set to "system".
 if (typeof window !== 'undefined') {
-  // Android's web view has no print dialog of its own; the app hands the page to Android printing.
-  const app = androidApp();
-  if (app) window.print = () => app.printPage();
-
   applyTheme();
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
     if (current.theme === 'system') {

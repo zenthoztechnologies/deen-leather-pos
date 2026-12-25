@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Cable, Cloud, CloudOff, DoorOpen, Download, Monitor, Moon, Printer, RefreshCw, Sun } from 'lucide-react';
 import type { Settings } from '../types/pos';
-import { androidApp, setDevice, useDevice, type DevicePrefs } from '../lib/device';
-import { connectUsbPrinter, HELPER_DOWNLOAD, listAppPrinters, listHelperPrinters, openCashDrawer, printTestPage, type AppPrinter } from '../lib/printer';
+import { setDevice, useDevice, type DevicePrefs } from '../lib/device';
+import { connectUsbPrinter, HELPER_DOWNLOAD, listHelperPrinters, openCashDrawer, printTestPage } from '../lib/printer';
 import { useStore } from '../context/StoreContext';
-import { connect, getMeta, syncNow, useSyncStatus, type SyncStatus } from '../lib/sync';
+import { syncNow, useSyncStatus, type SyncStatus } from '../lib/sync';
 import { dateTime } from '../lib/format';
 import { Badge, Button, cx, Field, Panel, Segmented, Toggle, useToast } from './ui';
 
@@ -141,63 +141,6 @@ const WindowsPrinterPicker: React.FC = () => {
   );
 };
 
-const ANDROID_APP_DOWNLOAD = '/downloads/DeenLeatherPOS.apk';
-
-/** USB or paired Bluetooth printers, as seen by the Android app. */
-const AppPrinterPicker: React.FC<{ type: AppPrinter['type'] }> = ({ type }) => {
-  const p = useDevice();
-  const [list, setList] = useState<AppPrinter[]>([]);
-  const refresh = useCallback(() => setList(listAppPrinters().filter((x) => x.type === type)), [type]);
-  useEffect(() => {
-    refresh();
-    window.addEventListener('deen-printers-changed', refresh);
-    return () => window.removeEventListener('deen-printers-changed', refresh);
-  }, [refresh]);
-  const app = androidApp();
-  const btState = type === 'bluetooth' ? app?.bluetoothState?.() : undefined;
-  // Coming back from Android's Bluetooth screen: pick up newly paired printers.
-  useEffect(() => {
-    const onShow = () => document.visibilityState === 'visible' && refresh();
-    document.addEventListener('visibilitychange', onShow);
-    return () => document.removeEventListener('visibilitychange', onShow);
-  }, [refresh]);
-  const chosen = p.connection === type ? p.appPrinterId : undefined;
-  const options = chosen && !list.some((x) => x.id === chosen) ? [{ type, id: chosen, name: p.appPrinterName ?? chosen }, ...list] : list;
-  return (
-    <Field as="div" label="Printer">
-      <div className="flex gap-2">
-        <select
-          value={chosen ?? ''}
-          onChange={(e) => setDevice({ appPrinterId: e.target.value || undefined, appPrinterName: options.find((x) => x.id === e.target.value)?.name })}
-          className="field h-10"
-        >
-          <option value="">{options.length ? 'Choose a printer' : type === 'usb' ? 'Plug in the USB printer' : 'Pair the printer in Android Bluetooth settings'}</option>
-          {options.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-        <Button variant="secondary" icon={RefreshCw} onClick={refresh} aria-label="Refresh printers" className="shrink-0 px-3" />
-      </div>
-      {type === 'bluetooth' && (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {(btState === 'off' || btState === 'denied') && (
-            <Button size="sm" variant="primary" onClick={() => app?.enableBluetooth?.()}>
-              Turn on Bluetooth
-            </Button>
-          )}
-          {btState !== 'unsupported' && (
-            <Button size="sm" onClick={() => app?.openBluetoothSettings?.()}>
-              Pair a printer
-            </Button>
-          )}
-        </div>
-      )}
-    </Field>
-  );
-};
-
 const HelperCheck: React.FC = () => {
   const { printers, refresh } = useHelper();
   return printers === 'offline' ? <HelperMissing onRetry={refresh} /> : null;
@@ -216,8 +159,6 @@ export const PrinterPanel: React.FC<{ receipt: ReceiptOptions; onReceiptChange: 
   const [busy, setBusy] = useState<'connect' | 'test' | 'drawer' | null>(null);
   const set = (patch: Partial<DevicePrefs>) => setDevice(patch);
   const direct = p.connection !== 'browser';
-  const inApp = !!androidApp();
-  const onAndroidBrowser = !inApp && /Android/i.test(navigator.userAgent);
 
   const run = async (what: NonNullable<typeof busy>, fn: () => Promise<unknown>, done: string) => {
     setBusy(what);
@@ -250,34 +191,16 @@ export const PrinterPanel: React.FC<{ receipt: ReceiptOptions; onReceiptChange: 
         <Field as="div" label="Printer connection">
           <Segmented
             value={p.connection}
-            onChange={(connection) => set(inApp ? { connection, appPrinterId: undefined, appPrinterName: undefined } : { connection })}
+            onChange={(connection) => set({ connection })}
             options={[
               { value: 'browser', label: 'System print' },
               { value: 'usb', label: 'USB' },
-              ...(inApp ? [{ value: 'bluetooth' as const, label: 'Bluetooth' }] : []),
               { value: 'network', label: 'Network' },
             ]}
           />
         </Field>
 
-        {onAndroidBrowser && (
-          <a
-            href={ANDROID_APP_DOWNLOAD}
-            download
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-brand-100 bg-white/80 px-3 text-xs font-semibold text-slate-700 shadow-sm hover:bg-white"
-          >
-            <Download className="size-3.5" />
-            Download Android app
-          </a>
-        )}
-
-        {inApp && (p.connection === 'usb' || p.connection === 'bluetooth') && (
-          <div className="space-y-3 rounded-2xl bg-white/50 p-3.5 ring-1 ring-brand-100">
-            <AppPrinterPicker key={p.connection} type={p.connection} />
-          </div>
-        )}
-
-        {!inApp && p.connection === 'usb' && (
+        {p.connection === 'usb' && (
           <div className="space-y-3 rounded-2xl bg-white/50 p-3.5 ring-1 ring-brand-100">
             <Field as="div" label="USB type">
               <Segmented
@@ -351,7 +274,7 @@ export const PrinterPanel: React.FC<{ receipt: ReceiptOptions; onReceiptChange: 
                 />
               </Field>
             </div>
-            {p.networkProtocol === 'raw' && !inApp && <HelperCheck />}
+            {p.networkProtocol === 'raw' && <HelperCheck />}
             {p.networkProtocol === 'epos' && (
               <Toggle
                 checked={p.networkSecure}
@@ -423,8 +346,6 @@ const syncLabel = (s: SyncStatus) =>
 
 export const SyncPanel: React.FC = () => {
   const status = useSyncStatus();
-  const [code, setCode] = useState(() => getMeta().code ?? '');
-  const saved = getMeta().code ?? '';
   const tone = status.state === 'synced' ? 'good' : status.state === 'error' ? 'bad' : status.state === 'off' ? 'neutral' : 'warn';
   return (
     <Panel title="Cloud Sync">
@@ -434,25 +355,9 @@ export const SyncPanel: React.FC = () => {
           {status.pending > 0 && <Badge tone="warn">{status.pending} waiting to send</Badge>}
           {status.lastSync && <span className="text-xs text-slate-500">Last synced {dateTime(status.lastSync)}</span>}
         </div>
-        <Field label="Shop sync code">
-          <div className="flex gap-2">
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              type="password"
-              autoComplete="off"
-              className="field h-10 font-mono"
-            />
-            <Button variant="primary" onClick={() => connect(code)} disabled={code.trim() === saved}>
-              Save
-            </Button>
-          </div>
-        </Field>
-        {saved && (
-          <Button size="sm" icon={RefreshCw} onClick={syncNow} disabled={status.state === 'syncing'}>
-            Sync now
-          </Button>
-        )}
+        <Button size="sm" icon={RefreshCw} onClick={syncNow} disabled={status.state === 'syncing'}>
+          Sync now
+        </Button>
       </div>
     </Panel>
   );

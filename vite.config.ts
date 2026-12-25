@@ -21,8 +21,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), appFiles()],
   server: {
     port: 3000,
-    host: true,
-    // Local sync server (npm run sync:dev) for trying sync without the cloud database.
-    proxy: { '/api': 'http://127.0.0.1:3001' },
+    // The local Worker (npm run dev:api).
+    proxy: { '/api': 'http://127.0.0.1:8787', '/photos': 'http://127.0.0.1:8787' },
   },
 });

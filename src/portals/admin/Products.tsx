@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { Category, MeasurementUnit, Product } from '../../types/pos';
 import { CATEGORIES } from '../../types/pos';
+import { uploadPhoto } from '../../lib/auth';
 import { useActions, useStore } from '../../context/StoreContext';
 import { date, lkr, lkrCompact } from '../../lib/format';
 import { unitLabel, unitShort } from '../../lib/conversions';
@@ -666,7 +667,7 @@ const ProductForm: React.FC<{ product: Product | null; onClose: () => void }> = 
                       e.target.value = '';
                       if (!file) return;
                       try {
-                        set('imageUrl', await resizePhoto(file));
+                        set('imageUrl', await uploadPhoto(await resizePhoto(file)));
                       } catch {
                         toast('That file is not a photo', 'error');
                       }

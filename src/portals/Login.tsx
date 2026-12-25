@@ -1,18 +1,35 @@
-import React, { useState } from 'react';
-import { ArrowRight, BarChart3, Eye, EyeOff, Lock, ShoppingBag, UserRound } from 'lucide-react';
-import { DEMO_ACCOUNTS, useAuth } from '../context/AuthContext';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, BarChart3, Eye, EyeOff, KeyRound, Lock, ShoppingBag, UserRound } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { needsSetup, passwordProblem } from '../lib/auth';
 import { Button, cx, Logo } from '../components/ui';
 
 export const Login: React.FC = () => {
-  const { login } = useAuth();
+  const { login, createOwner, notice } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // A new site with no accounts yet: the same form creates the owner's.
+  const [setup, setSetup] = useState(false);
+  const [name, setName] = useState('');
+  const [setupCode, setSetupCode] = useState('');
+  useEffect(() => void needsSetup().then(setSetup, () => {}), []);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!login(username, password)) setError(true);
+    const weak = setup ? passwordProblem(password) : null;
+    if (weak) return setError(weak);
+    setBusy(true);
+    setError('');
+    try {
+      if (setup) await createOwner(setupCode, name, username, password);
+      else await login(username, password);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not sign in');
+      setBusy(false);
+    }
   };
 
   return (
@@ -52,10 +69,23 @@ export const Login: React.FC = () => {
           <div className="mb-7 lg:hidden">
             <Logo subtitle="Materials & Upholstery" />
           </div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-900">Welcome back</h2>
-          <p className="mt-1 text-sm text-slate-500">Sign in to continue to your workspace.</p>
+          <h2 className="text-2xl font-bold tracking-tight text-slate-900">{setup ? 'Create the owner account' : 'Welcome back'}</h2>
+          <p className="mt-1 text-sm text-slate-500">{setup ? 'First time here: use the setup code from the server settings.' : notice ?? 'Sign in to continue to your workspace.'}</p>
 
           <form onSubmit={submit} className="mt-7 space-y-4">
+            {setup &&
+              [
+                { label: 'Setup code', icon: KeyRound, value: setupCode, set: setSetupCode },
+                { label: 'Your name', icon: UserRound, value: name, set: setName },
+              ].map(({ label, icon: Icon, value, set }) => (
+                <label key={label} className="block">
+                  <span className="mb-1.5 block text-xs font-semibold text-slate-600">{label}</span>
+                  <div className="relative">
+                    <Icon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-brand-400" />
+                    <input required autoComplete="off" value={value} onChange={(e) => set(e.target.value)} className="field h-12 pl-10" />
+                  </div>
+                </label>
+              ))}
             <label className="block">
               <span className="mb-1.5 block text-xs font-semibold text-slate-600">Username</span>
               <div className="relative">
@@ -66,7 +96,7 @@ export const Login: React.FC = () => {
                   value={username}
                   onChange={(e) => {
                     setUsername(e.target.value);
-                    setError(false);
+                    setError('');
                   }}
                   className="field h-12 pl-10"
                   placeholder="Enter your username"
@@ -80,11 +110,11 @@ export const Login: React.FC = () => {
                 <Lock className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-brand-400" />
                 <input
                   type={show ? 'text' : 'password'}
-                  autoComplete="current-password"
+                  autoComplete={setup ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);
-                    setError(false);
+                    setError('');
                   }}
                   className={cx('field h-12 pr-11 pl-10', error && 'border-rose-300')}
                   placeholder="Enter your password"
@@ -102,44 +132,15 @@ export const Login: React.FC = () => {
 
             {error && (
               <p className="animate-fade rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-600 ring-1 ring-rose-200/70">
-                That username and password don’t match. Please try again.
+                {error}
               </p>
             )}
 
-            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!username || !password}>
-              Sign in
+            <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!username || !password || busy}>
+              {busy ? 'Checking...' : setup ? 'Create account' : 'Sign in'}
               <ArrowRight className="size-4" />
             </Button>
           </form>
-
-          {/* Quick Sign-In Buttons */}
-          <div className="mt-5 border-t border-brand-100/70 pt-4">
-            <div className="text-center text-[11px] font-semibold text-slate-500 mb-2">Quick Demo Sign-In:</div>
-            <div className="grid gap-2 sm:grid-cols-3">
-              {DEMO_ACCOUNTS.map((a) => (
-                <button
-                  key={a.username}
-                  type="button"
-                  onClick={() => {
-                    setUsername(a.username);
-                    setPassword(a.password);
-                    setError(false);
-                  }}
-                  className={cx(
-                    'rounded-xl px-3 py-2 text-center text-xs font-bold ring-1 transition-colors',
-                    a.user.role === 'admin'
-                      ? 'bg-amber-50 text-amber-900 ring-amber-200 hover:bg-amber-100'
-                      : 'bg-brand-50 text-brand-900 ring-brand-200 hover:bg-brand-100'
-                  )}
-                >
-                  {a.label}
-                  <span className="block text-[10px] font-normal opacity-80">
-                    {a.username} / {a.password}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
 
           <p className="mt-6 text-center text-[11px] font-medium text-slate-400">Deen Leather Kandy · Cloud POS</p>
         </div>

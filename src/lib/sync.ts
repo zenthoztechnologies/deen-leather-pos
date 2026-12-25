@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { api, currentUser, signedIn } from './auth';
 
 /*
  * Offline-first sync. Each change is applied on this device at once and also queued (saved
@@ -12,31 +13,33 @@ import { useSyncExternalStore } from 'react';
 export interface SyncEvent {
   id: string;
   deviceId: string;
+  /** Who made the change; only sent while that person is signed in, so it is checked against their permissions. */
+  user: string;
   at: string;
   action: unknown;
 }
 
 interface SyncMeta {
   deviceId: string;
-  code?: string;
   epoch: number | null;
-  cursor: string | null;
+  cursor: number | null;
   lastSync?: string;
 }
 
 export interface SyncResponse {
   epoch: number;
-  cursor: string;
+  cursor: number;
   events: SyncEvent[];
   more?: boolean;
   snapshot?: unknown;
   needSnapshot?: boolean;
-  error?: string;
+  /** Changes the server refused because this person may not make them. */
+  rejected?: string[];
 }
 
-const META = 'deenleather.sync';
-const BASE = 'deenleather.sync.base';
-const OUTBOX = 'deenleather.sync.outbox';
+const META = 'deenleather.sync.v2';
+const BASE = 'deenleather.sync.v2.base';
+const OUTBOX = 'deenleather.sync.v2.outbox';
 
 const read = <T>(key: string, fallback: T): T => {
   try {
@@ -70,26 +73,43 @@ export const setOutbox = (events: SyncEvent[]) => write(OUTBOX, events);
 export const getBase = <T>() => read<T | null>(BASE, null);
 export const setBase = (data: unknown) => write(BASE, data);
 
-export const syncEnabled = () => !!getMeta().code;
+export const syncEnabled = signedIn;
+/** Whether this device already has the shop's shared data. */
+export const joined = () => getMeta().epoch != null;
 
 /** Queues one change for the server; saved immediately. */
 export const queueEvent = (action: unknown) => {
-  const event: SyncEvent = { id: `evt-${newId()}`, deviceId: getMeta().deviceId, at: new Date().toISOString(), action };
+  const event: SyncEvent = { id: `evt-${newId()}`, deviceId: getMeta().deviceId, user: currentUser()?.username ?? '', at: new Date().toISOString(), action };
   setOutbox([...getOutbox(), event]);
   setStatus({ pending: getOutbox().length });
   kick();
 };
 
-export const postSync = async (body: Record<string, unknown>): Promise<SyncResponse> => {
-  const meta = getMeta();
-  const res = await fetch('/api/sync', {
+export const postSync = (body: Record<string, unknown>) =>
+  api<SyncResponse>('/api/sync', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-sync-key': meta.code ?? '' },
-    body: JSON.stringify({ deviceId: meta.deviceId, ...body }),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: getMeta().deviceId, ...body }),
   });
-  const reply = (await res.json().catch(() => ({}))) as SyncResponse;
-  if (!res.ok) throw new Error(reply.error || `Sync failed (${res.status})`);
-  return reply;
+
+/** Owner only: makes this data everyone's starting point, replacing the given epoch (0 = the first time). */
+export const postSnapshot = (data: unknown, after: number) =>
+  api('/api/snapshot?after=' + after, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+
+const MAX_BATCH = 100;
+const MAX_BATCH_CHARS = 500_000;
+/** The next changes to send: this person's own, oldest first, in a size the server accepts. */
+export const nextBatch = (): SyncEvent[] => {
+  const me = currentUser()?.username;
+  const batch: SyncEvent[] = [];
+  let size = 0;
+  for (const e of getOutbox()) {
+    if (e.user !== me) continue;
+    size += JSON.stringify(e).length;
+    if (batch.length && (batch.length === MAX_BATCH || size > MAX_BATCH_CHARS)) break;
+    batch.push(e);
+  }
+  return batch;
 };
 
 /* ---------- Status for the screens ---------- */
@@ -97,11 +117,12 @@ export const postSync = async (body: Record<string, unknown>): Promise<SyncRespo
 export interface SyncStatus {
   state: 'off' | 'syncing' | 'synced' | 'offline' | 'error';
   pending: number;
+  joined: boolean;
   lastSync?: string;
   error?: string;
 }
 
-let status: SyncStatus = { state: syncEnabled() ? 'offline' : 'off', pending: getOutbox().length, lastSync: getMeta().lastSync };
+let status: SyncStatus = { state: syncEnabled() ? 'offline' : 'off', pending: getOutbox().length, joined: joined(), lastSync: getMeta().lastSync };
 const listeners = new Set<() => void>();
 export const setStatus = (patch: Partial<SyncStatus>) => {
   status = { ...status, ...patch };
@@ -127,13 +148,6 @@ export const kick = (delay = 1200) => {
   timer = window.setTimeout(() => runner?.(), delay);
 };
 export const syncNow = () => kick(0);
-
-/** Saves the shop's sync code on this device and starts syncing (joining the shared data). */
-export const connect = (code: string) => {
-  setMeta({ code: code.trim() || undefined, epoch: null, cursor: null });
-  setStatus({ state: code.trim() ? 'syncing' : 'off', error: undefined });
-  syncNow();
-};
 
 /** The owner reset all data: becomes the new shared starting point for every device. */
 let resetRequest: unknown;

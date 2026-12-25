@@ -1,7 +1,7 @@
 import type { Order, Outlet, Product, Settings } from '../types/pos';
 import { getEffectiveUnitPrice, lineNet } from './totals';
 import { dateTime } from './format';
-import { androidApp, getDevice, setDevice, type DevicePrefs } from './device';
+import { getDevice, setDevice, type DevicePrefs } from './device';
 
 /*
  * Direct printing to a receipt printer (USB or network) using ESC/POS commands,
@@ -267,52 +267,7 @@ export const listHelperPrinters = async () => (await helperFetch('/status')).pri
 const sendHelper = (job: Job, target: Record<string, string>) =>
   helperFetch(`/print?${new URLSearchParams(target)}`, { method: 'POST', body: job.bytes as BodyInit });
 
-/* ---------- Android app ---------- */
-
-export interface AppPrinter {
-  type: 'usb' | 'bluetooth';
-  id: string;
-  name: string;
-}
-
-/** USB printers plugged into the tablet and paired Bluetooth printers. */
-export const listAppPrinters = (): AppPrinter[] => {
-  try {
-    return JSON.parse(androidApp()?.listPrinters() ?? '[]') as AppPrinter[];
-  } catch {
-    return [];
-  }
-};
-
-const pending = new Map<string, { resolve: () => void; reject: (e: Error) => void }>();
-let seq = 0;
-
-const sendAndroid = (job: Job, target: Record<string, unknown>) =>
-  new Promise<void>((resolve, reject) => {
-    const app = androidApp()!;
-    const id = `job-${Date.now()}-${seq++}`;
-    pending.set(id, { resolve, reject });
-    (window as unknown as { __deenAndroidDone: (id: string, ok: boolean, error: string | null) => void }).__deenAndroidDone = (jobId, ok, error) => {
-      const p = pending.get(jobId);
-      if (!p) return;
-      pending.delete(jobId);
-      if (ok) p.resolve();
-      else p.reject(new Error(error || 'Printer not reachable'));
-    };
-    let binary = '';
-    job.bytes.forEach((b) => (binary += String.fromCharCode(b)));
-    app.print(id, JSON.stringify(target), btoa(binary));
-  });
-
 const send = async (job: Job, p: DevicePrefs = getDevice()) => {
-  if (androidApp() && (p.connection === 'usb' || p.connection === 'bluetooth')) {
-    if (!p.appPrinterId) throw new Error('Choose the printer in Settings');
-    return sendAndroid(job, { type: p.connection, id: p.appPrinterId });
-  }
-  if (androidApp() && p.connection === 'network' && p.networkProtocol === 'raw') {
-    if (!p.networkHost.trim()) throw new Error('Enter the printer address in Settings');
-    return sendAndroid(job, { type: 'network', host: p.networkHost.trim(), port: p.networkPort || 9100 });
-  }
   if (p.connection === 'usb') {
     if (p.usbMode === 'serial') return sendSerial(job.bytes, p.serialBaud);
     if (p.usbMode === 'webusb') return sendWebUsb(job.bytes);

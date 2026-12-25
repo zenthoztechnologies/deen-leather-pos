@@ -24,10 +24,14 @@ import { cartTotals, summarizeShift } from '../lib/totals';
 import type { ConversionSettings } from '../lib/conversions';
 import { weightedCost } from '../lib/purchasing';
 import { useAuth } from './AuthContext';
+import { ApiError, currentUser, onSession } from '../lib/auth';
 import {
   getBase,
   getMeta,
   getOutbox,
+  joined,
+  nextBatch,
+  postSnapshot,
   postSync,
   queueEvent,
   requestReset,
@@ -557,10 +561,8 @@ const replay = (base: StoreData, events: SyncEvent[]) => events.reduce((s, e) =>
 
 const load = (): StoreData => {
   try {
-    if (syncEnabled()) {
-      const base = getBase<StoreData>();
-      if (base) return normalize(replay(normalize(base), getOutbox()));
-    }
+    const base = joined() ? getBase<StoreData>() : null;
+    if (base) return normalize(replay(normalize(base), getOutbox()));
     localStorage.removeItem('zenstride.store');
     localStorage.removeItem('zenglow.store.v2');
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -922,6 +924,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Cloud sync: send queued changes, bring back everyone else's, and rebuild what the screens show.
   useEffect(() => {
     let busy = false;
+    let reset: unknown;
     const run = async () => {
       if (busy || !syncEnabled()) {
         if (!syncEnabled()) setStatus({ state: 'off' });
@@ -934,19 +937,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       busy = true;
       setStatus({ state: 'syncing' });
       try {
-        const reset = takeResetRequest();
+        reset = takeResetRequest();
         let meta = getMeta();
         let base = getBase<StoreData>();
+        // A reset replaces the shared data; every device, this one included, then joins it afresh.
+        if (reset !== undefined) {
+          await postSnapshot(reset, meta.epoch ?? 0);
+          reset = undefined;
+          meta = { ...meta, epoch: null };
+        }
         const joining = meta.epoch == null || !base;
-        const request = () => ({ epoch: joining ? null : meta.epoch, cursor: meta.cursor, events: joining ? [] : getOutbox() });
+        const request = () => ({ epoch: joining ? null : meta.epoch, cursor: meta.cursor, events: joining ? [] : nextBatch() });
 
-        let res: SyncResponse =
-          reset !== undefined ? await postSync({ ...request(), reset }) : await postSync(request());
-        // First device ever: what is on this device becomes the shared starting point.
-        if (res.needSnapshot) res = await postSync({ ...request(), snapshot: stateRef.current });
+        let res: SyncResponse = await postSync(request());
+        // First time ever: what is on the owner's device becomes the shared starting point.
+        if (res.needSnapshot) {
+          if (currentUser()?.role !== 'admin') throw new Error('The owner needs to sign in first to set up the shop');
+          await postSnapshot(stateRef.current, 0);
+          res = await postSync(request());
+        }
 
         let changed = false;
-        const confirmed = new Set<string>();
+        // Received by the server, or refused by it: either way no longer waiting to be sent.
+        const confirmed = new Set<string>(res.rejected);
+        if (res.rejected?.length) changed = true;
         for (;;) {
           if (res.snapshot !== undefined) {
             base = normalize(res.snapshot as StoreData);
@@ -971,11 +985,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (changed) applyAction({ type: 'hydrate', data: replay(base!, outbox) });
         const lastSync = new Date().toISOString();
         setMeta({ lastSync });
-        setStatus({ state: 'synced', pending: outbox.length, lastSync, error: undefined });
-        if (outbox.length) window.setTimeout(run, 500);
+        setStatus({ state: 'synced', pending: outbox.length, joined: true, lastSync, error: undefined });
+        if (nextBatch().length) window.setTimeout(run, 500);
       } catch (e) {
+        // Try the reset again next time, unless the server refused it.
+        if (reset !== undefined && !(e instanceof ApiError)) requestReset(reset);
+        reset = undefined;
         // fetch() rejecting means no connection to the server; anything else is a real error.
-        const unreachable = !navigator.onLine || e instanceof TypeError;
+        const unreachable = !navigator.onLine || e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError');
         setStatus({
           state: unreachable ? 'offline' : 'error',
           pending: getOutbox().length,
@@ -988,12 +1005,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setRunner(run);
     run();
+    const offSession = onSession(() => void run());
     const every = window.setInterval(run, 15000);
     window.addEventListener('online', run);
     const offline = () => setStatus({ state: 'offline' });
     window.addEventListener('offline', offline);
     return () => {
       setRunner(null);
+      offSession();
       window.clearInterval(every);
       window.removeEventListener('online', run);
       window.removeEventListener('offline', offline);

@@ -5,6 +5,7 @@ import { useActions, useStore } from '../../context/StoreContext';
 import { Badge, Button, Field, Modal, PageHeader, Panel, Segmented, Toggle, useToast } from '../../components/ui';
 import { AppearancePanel, PrinterPanel, ShortcutsPanel, SyncPanel } from '../../components/DeviceSettings';
 import { adminPage } from './shared';
+import { StaffPanel, StoragePanel } from './StaffPanel';
 import { DEFAULT_CONVERSION_SETTINGS, convertToBaseUnit, type ConversionSettings } from '../../lib/conversions';
 import { lkr } from '../../lib/format';
 
@@ -357,7 +358,9 @@ export const Settings: React.FC = () => {
         <PrinterPanel receipt={f} onReceiptChange={(patch) => setF((s) => ({ ...s, ...patch }))} />
 
         <div className="space-y-4">
+          <StaffPanel />
           <SyncPanel />
+          <StoragePanel />
           <AppearancePanel />
           <ShortcutsPanel />
         </div>
