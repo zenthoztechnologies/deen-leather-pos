@@ -142,8 +142,9 @@ export const buildReceipt = (order: Order, ctx: ReceiptContext, openDrawer: bool
   const { outlet, settings, products, hideNames } = ctx;
   const d = new Doc(settings.paperWidth === '58mm' ? 32 : 48);
 
-  d.raw(CMD.big).raw(CMD.boldOn).center(settings.businessName, 2).raw(CMD.normal).raw(CMD.boldOff);
-  d.center(outlet.shortName).center(`Address: ${outlet.address}`).center(`Tel: ${outlet.phone}`);
+  d.raw(CMD.big).raw(CMD.boldOn).center(outlet.brand ?? settings.businessName, 2).raw(CMD.normal).raw(CMD.boldOff);
+  if (outlet.shortName !== outlet.brand) d.center(outlet.shortName);
+  d.center(`Address: ${outlet.address}`).center(`Tel: ${outlet.phone}`);
   d.rule();
   d.pair('Invoice:', order.invoiceNo).pair('Date:', dateTime(order.createdAt)).pair('Cashier:', order.cashierName);
   if (order.customerName) d.pair('Customer:', order.customerName);

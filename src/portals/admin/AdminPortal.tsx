@@ -86,7 +86,7 @@ export default function AdminPortal() {
     <div className="glass flex h-full items-center justify-between gap-3 rounded-3xl px-3 py-2 sm:px-4 sm:py-2.5">
       <div className="flex min-w-0 items-center gap-3">
         <div className="hidden size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-amber-600 to-brand-700 text-sm font-bold text-white shadow-sm sm:flex">
-          DL
+          LH
         </div>
         <div className="min-w-0 leading-tight">
           <div className="flex min-w-0 items-center gap-2">

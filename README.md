@@ -1,6 +1,6 @@
-# Deen Leather POS
+# Leather House POS
 
-Point of sale for the Deen Leather shops: tills, owner portal, stock, purchasing, customer credit and reports.
+Point of sale for Leather House and its two shops, Deen Leather and Liberty Rexine: tills, owner portal, stock, purchasing, customer credit and reports.
 It keeps working without internet and syncs when the connection is back.
 
 - **App**: React + Vite, in `src/`
@@ -18,7 +18,7 @@ npm run build
 npm run dev:api
 ```
 
-Open http://localhost:8787. The setup code is the one in `.dev.vars`. While changing screens, also run
+Open http://localhost:8787. While changing screens, also run
 `npm run dev` and use http://localhost:5173, which updates as you edit.
 
 `npm run check` checks types and `npm test` tests the server.
@@ -28,10 +28,9 @@ Open http://localhost:8787. The setup code is the one in `.dev.vars`. While chan
 1. The D1 database already exists and its id is in `wrangler.jsonc`. For a new account, run
    `npx wrangler d1 create deen-leather-pos --location apac` and change `account_id` and `database_id` there.
 2. Set up Google storage (below) and put the bucket name in `GCS_BUCKET` in `wrangler.jsonc`.
-3. Set the secrets: `npx wrangler secret put SETUP_CODE` (a long random text you choose), then the same for
-   `GCP_CLIENT_EMAIL` and `GCP_PRIVATE_KEY`.
+3. Set the secrets `GCP_CLIENT_EMAIL` and `GCP_PRIVATE_KEY` with `npx wrangler secret put NAME`.
 4. `npm run deploy`
-5. Open the site, create the owner account with the setup code, then add the tills in Settings > Staff Accounts.
+5. Open the site straight away and choose the starting password: the first visitor sets it.
 
 If Cloudflare builds from GitHub, use build command `npm run build` and deploy command
 `npx wrangler d1 migrations apply DB --remote && npx wrangler deploy`.
@@ -49,7 +48,12 @@ after it, in order. D1 can also be put back to any moment of the last 7 days wit
 
 ## Sign-in
 
+- There are three logins (`src/data/shops.ts`): Owner, Deen Leather and Liberty Rexine. The first visit sets one starting
+  password for all three. The owner changes each one in Settings > Logins & Passwords.
+- A shop's password is asked once per device; after that its logo opens the till with one click, also without internet.
+  Changing the shop's password locks all its devices, for example when one is lost.
+- The owner can sign in without internet for 30 days on a device that has signed in online.
 - Passwords never leave the browser. It derives a key from the password and the server stores only a salted hash of that key.
-- A device that has signed in online can sign in offline for 30 days.
-- Turning off an account or changing its password signs it out everywhere, as soon as the device is online.
+- Forgot the owner password: `npx wrangler d1 execute DB --remote --command "DELETE FROM sessions; DELETE FROM users"`, then open
+  the site at once and choose a new starting password. Shop data is not touched.
 - Anyone who can open a till's browser tools can read the shop data saved on that device, so protect the Windows login too.

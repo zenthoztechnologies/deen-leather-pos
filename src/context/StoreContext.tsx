@@ -501,7 +501,6 @@ const reducer = (s: StoreData, a: Action): StoreData => {
 };
 
 /** Fills in lists added after a shop's data was first saved, so upgrades never wipe existing data. */
-const SEED_SUPPLIER = new Map(PRODUCTS.map((p) => [p.id, p.supplierId]));
 
 // Older saves used emoji icons; the app shows photos or a plain placeholder instead.
 const EMOJI = /[🀀-🿿☀-➿⬀-⯿]️?s?/gu;
@@ -530,13 +529,12 @@ const upgradeOutlet = (o: Outlet): Outlet => {
 
 const normalize = (data: StoreData): StoreData => ({
   ...data,
-  // Built-in products saved before these existed get their default supplier and photo.
+  // Built-in products saved before these existed get their photo.
   products: data.products
     .filter((p) => !RETIRED_PRODUCT_IDS.has(p.id))
     .map((p) => ({
       ...p,
       image: '',
-      supplierId: p.supplierId ?? SEED_SUPPLIER.get(p.id),
       imageUrl: p.imageUrl ?? productPhoto(p.id),
     })),
   orders: data.orders.map((o) => ({ ...o, note: noEmoji(o.note), lines: o.lines.map((l) => ({ ...l, image: '' })) })),
@@ -571,7 +569,7 @@ const load = (): StoreData => {
       if (data.version === STORE_VERSION) return normalize(data);
     }
   } catch {
-    // Corrupt or blocked storage: fall back to a fresh demo store.
+    // Corrupt or blocked storage: fall back to a fresh store.
   }
   return createSeed();
 };
@@ -857,7 +855,7 @@ const makeActions = (dispatch: React.Dispatch<Action>, ref: React.RefObject<Stor
     dispatch({ type: 'outlet', outlet });
   },
 
-  resetDemoData() {
+  resetData() {
     issued.clear();
     const data = normalize(createSeed());
     dispatch({ type: 'hydrate', data });

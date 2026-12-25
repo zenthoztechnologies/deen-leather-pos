@@ -70,7 +70,7 @@ export const ReceiptView: React.FC<{ order: Order; format?: 'thermal' | 'a4'; hi
         {/* A4 Header */}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-6">
           <div>
-            <h1 className="font-brand text-2xl font-bold tracking-tight text-slate-900">{settings.businessName}</h1>
+            <h1 className="font-brand text-2xl font-bold tracking-tight text-slate-900">{outlet.brand ?? settings.businessName}</h1>
             <p className="text-slate-500">{settings.tagline || 'Leather, Upholstery & Carpet Specialists'}</p>
             <p className="mt-1 text-slate-600">Address: {outlet.address}</p>
             <p className="text-slate-600">Tel: {outlet.phone}</p>
@@ -169,7 +169,7 @@ export const ReceiptView: React.FC<{ order: Order; format?: 'thermal' | 'a4'; hi
 
         <div className="mt-8 border-t border-dashed border-slate-300 pt-4 text-center text-xs text-slate-500">
           <p>{settings.receiptFooter}</p>
-          <p className="mt-1 font-semibold text-slate-700">Thank you for your business! {settings.businessName}.</p>
+          <p className="mt-1 font-semibold text-slate-700">Thank you for your business! {outlet.brand ?? settings.businessName}.</p>
         </div>
       </div>
     );
@@ -182,8 +182,8 @@ export const ReceiptView: React.FC<{ order: Order; format?: 'thermal' | 'a4'; hi
       style={{ width: settings.paperWidth === '80mm' ? '76mm' : '52mm' }}
     >
       <div className="space-y-0.5 border-b border-dashed border-neutral-400 pb-3 text-center">
-        <div className="font-brand text-base font-bold tracking-wide">{settings.businessName}</div>
-        <div className="text-[10px] uppercase tracking-wider text-neutral-600">{outlet.shortName}</div>
+        <div className="font-brand text-base font-bold tracking-wide">{outlet.brand ?? settings.businessName}</div>
+        {outlet.shortName !== outlet.brand && <div className="text-[10px] uppercase tracking-wider text-neutral-600">{outlet.shortName}</div>}
         <div>Address: {outlet.address}</div>
         <div>Tel: {outlet.phone}</div>
       </div>
@@ -284,7 +284,7 @@ export const ReceiptModal: React.FC<{ order: Order; onClose: () => void; autoPri
   autoPrint,
   openDrawer,
 }) => {
-  const { settings, products } = useStore();
+  const { settings, products, outlets } = useStore();
   const toast = useToast();
   const print = useReceiptPrinter();
   const [format, setFormat] = useState<'thermal' | 'a4'>('thermal');
@@ -307,7 +307,8 @@ export const ReceiptModal: React.FC<{ order: Order; onClose: () => void; autoPri
   }, []);
 
   const shareWhatsApp = () => {
-    const text = `*${settings.businessName.toUpperCase()} - BILL RECEIPT*\n` +
+    const shop = outlets.find((o) => o.id === order.outletId)?.brand ?? settings.businessName;
+    const text = `*${shop.toUpperCase()} - BILL RECEIPT*\n` +
       `Invoice: ${order.invoiceNo}\n` +
       `Date: ${dateTime(order.createdAt)}\n` +
       `Customer: ${order.customerName || 'Retail Customer'}\n\n` +
@@ -316,7 +317,7 @@ export const ReceiptModal: React.FC<{ order: Order; onClose: () => void; autoPri
       `\n\n*TOTAL: LKR ${money(order.total)}*\n` +
       `Status: ${order.status.toUpperCase()}\n` +
       `Payment: ${methodLabel[order.method]}\n\n` +
-      `Thank you for shopping at ${settings.businessName}!`;
+      `Thank you for shopping at ${shop}!`;
 
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(url, '_blank');

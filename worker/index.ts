@@ -1,12 +1,10 @@
-import { cleanUp, createUser, listUsers, login, setup, status, updateUser } from './auth';
+import { changePassword, cleanUp, login, setup, status } from './auth';
 import { addPhoto, backUp, backUpNow, getPhoto, storageStatus } from './google';
 import { HttpError, json } from './http';
 import { putSnapshot, sync } from './sync';
 
 const route = async (request: Request, env: Env): Promise<Response> => {
   const { pathname } = new URL(request.url);
-  const user = /^\/api\/users\/([a-z0-9._-]{3,32})$/.exec(pathname);
-  if (request.method === 'POST' && user) return updateUser(request, env, user[1]);
   if (request.method === 'GET' && pathname.startsWith('/photos/')) return getPhoto(env, pathname.slice('/photos/'.length));
 
   switch (`${request.method} ${pathname}`) {
@@ -16,10 +14,8 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return setup(request, env);
     case 'POST /api/login':
       return login(request, env);
-    case 'GET /api/users':
-      return listUsers(request, env);
-    case 'POST /api/users':
-      return createUser(request, env);
+    case 'POST /api/password':
+      return changePassword(request, env);
     case 'POST /api/sync':
       return sync(request, env);
     case 'POST /api/snapshot':

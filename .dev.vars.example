@@ -1,5 +1,4 @@
 # Copy to .dev.vars for local development. Real values go in with "npx wrangler secret put NAME".
 # Never commit .dev.vars.
-SETUP_CODE=local-setup-code
 GCP_CLIENT_EMAIL=
 GCP_PRIVATE_KEY=

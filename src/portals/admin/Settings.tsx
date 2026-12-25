@@ -5,7 +5,7 @@ import { useActions, useStore } from '../../context/StoreContext';
 import { Badge, Button, Field, Modal, PageHeader, Panel, Segmented, Toggle, useToast } from '../../components/ui';
 import { AppearancePanel, PrinterPanel, ShortcutsPanel, SyncPanel } from '../../components/DeviceSettings';
 import { adminPage } from './shared';
-import { StaffPanel, StoragePanel } from './StaffPanel';
+import { AccessPanel, StoragePanel } from './AccessPanel';
 import { DEFAULT_CONVERSION_SETTINGS, convertToBaseUnit, type ConversionSettings } from '../../lib/conversions';
 import { lkr } from '../../lib/format';
 
@@ -25,7 +25,7 @@ const OutletCard: React.FC<{ outlet: Outlet }> = ({ outlet }) => {
         {outlet.isWarehouse ? (
           <Badge>Warehouse & Depot</Badge>
         ) : (
-          <Badge tone="brand">Kandy Store</Badge>
+          <Badge tone="brand">Leather House</Badge>
         )}
       </div>
       <Field label="Name on receipts">
@@ -65,7 +65,7 @@ const OutletCard: React.FC<{ outlet: Outlet }> = ({ outlet }) => {
 
 export const Settings: React.FC = () => {
   const { settings, outlets } = useStore();
-  const { updateSettings, updateConversionSettings, resetDemoData } = useActions();
+  const { updateSettings, updateConversionSettings, resetData } = useActions();
   const toast = useToast();
 
   const [f, setF] = useState<SettingsType>(settings);
@@ -358,7 +358,7 @@ export const Settings: React.FC = () => {
         <PrinterPanel receipt={f} onReceiptChange={(patch) => setF((s) => ({ ...s, ...patch }))} />
 
         <div className="space-y-4">
-          <StaffPanel />
+          <AccessPanel />
           <SyncPanel />
           <StoragePanel />
           <AppearancePanel />
@@ -419,7 +419,7 @@ export const Settings: React.FC = () => {
         </Panel>
 
         {/* Outlets in Kandy */}
-        <Panel title="Deen Leather Stores" subtitle="Both stores located in Kandy with central depot" className="xl:col-span-2">
+        <Panel title="Stores" subtitle="Both stores located in Kandy with central depot" className="xl:col-span-2">
           <div className="grid gap-3 lg:grid-cols-3">
             {outlets.map((o) => (
               <OutletCard key={o.id} outlet={o} />
@@ -427,10 +427,10 @@ export const Settings: React.FC = () => {
           </div>
         </Panel>
 
-        {/* Demo Data Reset */}
-        <Panel title="Demo Data" subtitle="Restore the default products, stores, suppliers and demo sales.">
+        {/* Data Reset */}
+        <Panel title="Start Again" subtitle="Clear all sales and records and go back to the starting product list.">
           <Button icon={RotateCcw} onClick={() => setResetOpen(true)} className="text-rose-600">
-            Reset Demo Data
+            Reset all data
           </Button>
         </Panel>
       </div>
@@ -449,9 +449,9 @@ export const Settings: React.FC = () => {
             <Button
               variant="danger"
               onClick={() => {
-                resetDemoData();
+                resetData();
                 setResetOpen(false);
-                toast('Demo data restored');
+                toast('All data was reset');
               }}
             >
               Reset Database
@@ -460,7 +460,8 @@ export const Settings: React.FC = () => {
         }
       >
         <p className="text-sm text-slate-600">
-          This replaces every product, sale, customer, supplier and shift with the original demo data. It cannot be undone.
+          This deletes every sale, customer, supplier, purchase and shift on all devices, and puts back the starting product list with no stock. It cannot be
+          undone here.
         </p>
       </Modal>
     </div>

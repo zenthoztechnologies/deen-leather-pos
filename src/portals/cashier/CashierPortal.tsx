@@ -67,7 +67,7 @@ export default function CashierPortal() {
   const topBar = (
     <div className="glass flex h-full items-center gap-3 rounded-3xl px-3 py-2 sm:px-4 sm:py-2.5">
       <div className="flex min-w-0 items-center gap-2.5">
-        <div className="hidden size-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 font-bold text-amber-800 sm:flex">DL</div>
+        <div className="hidden size-9 shrink-0 items-center justify-center rounded-xl bg-amber-100 font-bold text-amber-800 sm:flex">{(outlet.brand ?? outlet.shortName).split(' ').map((w) => w[0]).join('').slice(0, 2)}</div>
         <div className="min-w-0 leading-tight">
           <div className="truncate text-sm font-bold text-slate-900">
             <span className="sm:hidden">{outlet.shortName}</span>

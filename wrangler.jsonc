@@ -21,7 +21,7 @@
     // Name of the Google Cloud Storage bucket. Empty = photos stay on the devices and no backups.
     "GCS_BUCKET": ""
   },
-  // Secrets (SETUP_CODE, GCP_CLIENT_EMAIL, GCP_PRIVATE_KEY) are set in the Cloudflare dashboard or with
-  // "wrangler secret put"; locally they come from .dev.vars. The Google ones are optional.
+  // Secrets (GCP_CLIENT_EMAIL, GCP_PRIVATE_KEY) are set in the Cloudflare dashboard or with
+  // "wrangler secret put"; locally they come from .dev.vars.
   "observability": { "enabled": true, "traces": { "enabled": true } }
 }

@@ -56,7 +56,7 @@ before(async () => {
     script: readFileSync(join(out, 'index.js'), 'utf8'),
     compatibilityDate: '2026-12-01',
     d1Databases: { DB: 'test' },
-    bindings: { SETUP_CODE: 'let-me-in', GCS_BUCKET: 'shop', GCP_CLIENT_EMAIL: 'pos@shop.test', GCP_PRIVATE_KEY: privateKey.replace(/\n/g, '\\n') },
+    bindings: { GCS_BUCKET: 'shop', GCP_CLIENT_EMAIL: 'pos@shop.test', GCP_PRIVATE_KEY: privateKey.replace(/\n/g, '\\n') },
     outboundService: google,
   }));
   db = await mf.getD1Database('DB');
@@ -72,20 +72,21 @@ after(async () => {
 
 let owner, till;
 
-test('the owner account needs the setup code and can be made only once', async () => {
+test('the starting password creates all three logins, once', async () => {
   assert.deepEqual((await call('/api/status')).body, { needsSetup: true });
-  const me = { username: 'Owner', name: 'Test Owner', key: key('a') };
-  assert.equal((await call('/api/setup', { body: { ...me, setupCode: 'wrong' } })).status, 401);
-  const made = await call('/api/setup', { body: { ...me, setupCode: 'let-me-in' } });
-  assert.equal(made.status, 200);
-  assert.equal(made.body.user.username, 'owner');
+  const keys = { owner: key('a'), 'deen-leather': key('b'), 'liberty-rexine': key('c') };
+  assert.equal((await call('/api/setup', { body: { keys: { owner: key('a') } } })).status, 400);
+  const tries = await Promise.all([call('/api/setup', { body: { keys } }), call('/api/setup', { body: { keys } })]);
+  assert.deepEqual(tries.map((r) => r.status).sort(), [200, 409]);
+  const made = tries.find((r) => r.status === 200);
+  assert.equal(made.body.user.role, 'admin');
   owner = made.body.token;
-  assert.equal((await call('/api/setup', { body: { ...me, username: 'other', setupCode: 'let-me-in' } })).status, 409);
+  assert.equal((await call('/api/setup', { body: { keys } })).status, 409);
   assert.deepEqual((await call('/api/status')).body, { needsSetup: false });
 });
 
 test('nothing works without signing in', async () => {
-  for (const [path, body] of [['/api/users'], ['/api/storage'], ['/api/sync', {}], ['/api/snapshot?after=0', {}], ['/api/photos', {}], ['/api/backup', {}]]) {
+  for (const [path, body] of [['/api/password', {}], ['/api/storage'], ['/api/sync', {}], ['/api/snapshot?after=0', {}], ['/api/photos', {}], ['/api/backup', {}]]) {
     assert.equal((await call(path, { body })).status, 401, path);
     assert.equal((await call(path, { body, token: key('0') })).status, 401, path);
   }
@@ -96,14 +97,15 @@ test('neither keys nor session tokens are stored readable', async () => {
   assert.ok(!dump.includes(key('a')) && !dump.includes(owner));
 });
 
-test('the owner adds a cashier; cashiers cannot manage accounts, data or backups', async () => {
-  const add = { username: 'till1', name: 'Till One', role: 'cashier', outletId: 'store-kcc', key: key('b') };
-  assert.equal((await call('/api/users', { token: owner, body: add })).status, 200);
-  assert.equal((await call('/api/users', { token: owner, body: add })).status, 409);
-  const signedIn = await call('/api/login', { body: { username: 'till1', key: key('b') } });
-  assert.equal(signedIn.body.user.outletId, 'store-kcc');
-  till = signedIn.body.token;
-  for (const [path, body] of [['/api/users'], ['/api/users', add], ['/api/users/owner', { key: key('b') }], ['/api/snapshot?after=0', {}], ['/api/photos', {}], ['/api/backup', {}]])
+test('each shop opens only its own till, and cannot change passwords, data or backups', async () => {
+  const deen = await call('/api/login', { body: { username: 'deen-leather', key: key('b') } });
+  const liberty = await call('/api/login', { body: { username: 'liberty-rexine', key: key('c') } });
+  assert.deepEqual([deen, liberty].map((r) => [r.body.user.role, r.body.user.outletId]), [['cashier', 'store-kcc'], ['cashier', 'store-katugastota']]);
+  assert.equal((await call('/api/login', { body: { username: 'owner', key: key('b') } })).status, 401);
+  assert.equal((await call('/api/login', { body: { username: 'nobody', key: key('b') } })).status, 400);
+  till = deen.body.token;
+  const steal = { username: 'owner', ownerKey: key('a'), key: key('b') };
+  for (const [path, body] of [['/api/password', steal], ['/api/snapshot?after=0', {}], ['/api/photos', {}], ['/api/backup', {}]])
     assert.equal((await call(path, { token: till, body })).status, 403, path);
 });
 
@@ -122,7 +124,7 @@ test('changes reach other devices once, in order', async () => {
   await call('/api/sync', { token: till, body });
   await call('/api/sync', { token: till, body }); // the reply got lost, so the till sends again
   const seen = (await call('/api/sync', { token: owner, body: { epoch: 1, cursor: 0 } })).body;
-  assert.deepEqual(seen.events.map((e) => [e.id, e.user]), [['e1', 'till1'], ['e2', 'till1']]);
+  assert.deepEqual(seen.events.map((e) => [e.id, e.user]), [['e1', 'deen-leather'], ['e2', 'deen-leather']]);
   assert.deepEqual(seen.events[0].action, { type: 'addOrder', note: "it's \"quoted\"" });
   assert.equal((await call('/api/sync', { token: owner, body: { epoch: 1, cursor: seen.cursor } })).body.events.length, 0);
 });
@@ -170,15 +172,23 @@ test('after a reset, a device with old changes joins the new data instead', asyn
   assert.deepEqual([r.epoch, r.snapshot, r.events], [2, { fresh: true }, []]);
 });
 
-test('turning an account off or changing its password signs it out at once', async () => {
-  assert.equal((await call('/api/users/owner', { token: owner, body: { active: false } })).status, 400);
-  await call('/api/users/till1', { token: owner, body: { active: false } });
+test('a new shop password signs that shop out everywhere and leaves the others alone', async () => {
+  const change = (ownerKey) => call('/api/password', { token: owner, body: { username: 'deen-leather', ownerKey, key: key('e') } });
+  assert.equal((await change(key('f'))).status, 403);
+  assert.equal((await call('/api/sync', { token: till, body: {} })).status, 200);
+  assert.equal((await change(key('a'))).status, 200);
   assert.equal((await call('/api/sync', { token: till, body: {} })).status, 401);
-  assert.equal((await call('/api/login', { body: { username: 'till1', key: key('b') } })).status, 401);
-  await call('/api/users/till1', { token: owner, body: { active: true } });
-  await call('/api/users/till1', { token: owner, body: { key: key('c') } });
-  assert.equal((await call('/api/login', { body: { username: 'till1', key: key('b') } })).status, 401);
-  assert.equal((await call('/api/login', { body: { username: 'till1', key: key('c') } })).status, 200);
+  assert.equal((await call('/api/login', { body: { username: 'deen-leather', key: key('b') } })).status, 401);
+  assert.equal((await call('/api/login', { body: { username: 'deen-leather', key: key('e') } })).status, 200);
+  assert.equal((await call('/api/login', { body: { username: 'liberty-rexine', key: key('c') } })).status, 200);
+  assert.equal((await call('/api/storage', { token: owner })).status, 200);
+});
+
+test('changing the owner password ends old owner sessions and keeps this one going', async () => {
+  const r = await call('/api/password', { token: owner, body: { username: 'owner', ownerKey: key('a'), key: key('9') } });
+  assert.equal((await call('/api/storage', { token: owner })).status, 401);
+  assert.equal((await call('/api/storage', { token: r.body.token })).status, 200);
+  assert.equal((await call('/api/login', { body: { username: 'owner', key: key('a') } })).status, 401);
 });
 
 test('password guessing is stopped, even when all guesses arrive together', async () => {
@@ -186,5 +196,5 @@ test('password guessing is stopped, even when all guesses arrive together', asyn
   const replies = await Promise.all(Array.from({ length: 20 }, () => guess('9.9.9.9')));
   assert.equal(replies.filter((r) => r.status === 401).length, 8);
   assert.equal(replies.filter((r) => r.status === 429).length, 12);
-  assert.equal((await call('/api/login', { ip: '2.2.2.2', body: { username: 'owner', key: key('a') } })).status, 200);
+  assert.equal((await call('/api/login', { ip: '2.2.2.2', body: { username: 'owner', key: key('9') } })).status, 200);
 });

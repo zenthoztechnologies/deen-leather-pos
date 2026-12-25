@@ -91,7 +91,7 @@ export const Logo: React.FC<{ compact?: boolean; subtitle?: string }> = ({ compa
     </div>
     {!compact && (
       <div className="min-w-0 leading-tight">
-        <div className="font-brand text-lg font-bold tracking-tight text-slate-900">Deen Leather</div>
+        <div className="font-brand text-lg font-bold tracking-tight text-slate-900">Leather House</div>
         {subtitle ? (
           <div className="truncate text-[11px] font-semibold tracking-wide text-brand-600 uppercase">{subtitle}</div>
         ) : (

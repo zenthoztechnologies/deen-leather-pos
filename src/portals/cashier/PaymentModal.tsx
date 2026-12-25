@@ -308,7 +308,7 @@ export const PaymentModal: React.FC<{
               </Field>
             </div>
             <p className="text-xs text-slate-500">
-              Direct bank transfer or online deposit into Deen Leather account.
+              Direct bank transfer or online deposit into the shop account.
             </p>
           </div>
         )}

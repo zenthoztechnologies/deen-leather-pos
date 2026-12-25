@@ -1,24 +1,25 @@
-import type { Role, SessionUser } from '../types/pos';
+import { LOGINS } from '../data/shops';
+import type { SessionUser } from '../types/pos';
 
 /*
- * Sign-in. Accounts live on the server; no password is ever in the app or sent anywhere.
+ * Sign-in: one login for the owner and one for each shop (src/data/shops.ts). Passwords are checked by
+ * the server; they are never in the app or sent anywhere. A shop's password is asked once per device,
+ * and from then on that shop opens with a click.
  *
  * The password is stretched here (PBKDF2) into two unrelated keys: one proves to the server who is
  * signing in, the other locks a copy of the session on this device. With no internet, the right
- * password unlocks that copy, so a till that has signed in before can still open.
+ * password unlocks that copy. Shops already opened on this device need no internet either.
  */
 
 const SESSION_KEY = 'deenleather.session';
 const OFFLINE_KEY = 'deenleather.offline';
+const SHOPS_KEY = 'deenleather.shops';
 const ROUNDS = 600_000;
 
 interface Session {
   user: SessionUser;
   token: string;
   expiresAt: number;
-}
-export interface Account extends SessionUser {
-  active: boolean;
 }
 
 /** The server was reached and said no. */
@@ -34,13 +35,12 @@ export class ApiError extends Error {
 const toHex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, '0')).join('');
 const fromHex = (s: string) => Uint8Array.from(s.match(/../g) ?? [], (x) => parseInt(x, 16));
 const utf8 = (s: string) => new TextEncoder().encode(s);
-const cleanName = (username: string) => username.trim().toLowerCase();
 
 const deriveKeys = async (username: string, password: string) => {
   if (!crypto.subtle) throw new Error('Sign-in needs a secure (https) address');
   const base = await crypto.subtle.importKey('raw', utf8(password.normalize('NFKC')), 'PBKDF2', false, ['deriveBits']);
   const master = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: utf8(`deen-leather-pos:${cleanName(username)}`), iterations: ROUNDS },
+    { name: 'PBKDF2', hash: 'SHA-256', salt: utf8(`deen-leather-pos:${username}`), iterations: ROUNDS },
     base,
     256
   );
@@ -108,10 +108,11 @@ export const api = async <T>(path: string, init: RequestInit = {}): Promise<T> =
   const reply = isJson ? ((await res.json()) as T & { error?: string }) : undefined;
   if (res.ok && reply) return reply;
   const error = new ApiError(res.ok ? 502 : res.status, reply?.error || `Server not available (${res.status})`);
-  // Password changed, account turned off, or 30 days since the last online sign-in.
+  // The password was changed, or the session is too old.
   if (error.status === 401 && sentToken && sentToken === session?.token) {
-    forgetOffline(session.user.username);
-    setSession(null, 'Please sign in again.');
+    if (session.user.role === 'admin') localStorage.removeItem(OFFLINE_KEY);
+    else rememberShop(session.user.username, null);
+    setSession(null, 'The password was changed or has expired. Please sign in again.');
   }
   throw error;
 };
@@ -123,83 +124,98 @@ const post = <T>(path: string, body: unknown, timeout = 30_000) =>
     signal: AbortSignal.timeout(timeout),
   });
 
-/* ---------- Offline copy ---------- */
+/* ---------- Offline copy of the owner's session ---------- */
 
-type Locked = Record<string, { iv: string; data: string }>;
-const readLocked = (): Locked => {
+const lockOffline = async (s: Session, key: CryptoKey) => {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, utf8(JSON.stringify(s)));
   try {
-    return (JSON.parse(localStorage.getItem(OFFLINE_KEY) ?? '{}') as Locked) ?? {};
-  } catch {
-    return {};
-  }
-};
-const writeLocked = (all: Locked) => {
-  try {
-    localStorage.setItem(OFFLINE_KEY, JSON.stringify(all));
+    localStorage.setItem(OFFLINE_KEY, JSON.stringify({ iv: toHex(iv.buffer), data: toHex(data) }));
   } catch {
     // Storage blocked: offline sign-in will not be available.
   }
 };
-const forgetOffline = (username: string) => {
-  const { [username]: _, ...rest } = readLocked();
-  writeLocked(rest);
-};
-const lockOffline = async (s: Session, key: CryptoKey) => {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, utf8(JSON.stringify(s)));
-  writeLocked({ ...readLocked(), [s.user.username]: { iv: toHex(iv.buffer), data: toHex(data) } });
-};
-const unlockOffline = async (username: string, key: CryptoKey): Promise<Session> => {
-  const locked = readLocked()[cleanName(username)];
+const unlockOffline = async (key: CryptoKey): Promise<Session> => {
+  const locked = JSON.parse(localStorage.getItem(OFFLINE_KEY) ?? 'null') as { iv: string; data: string } | null;
   if (!locked) throw new Error('No internet. Connect once to sign in on this device for the first time.');
   let s: Session;
   try {
     const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(locked.iv) }, key, fromHex(locked.data));
     s = JSON.parse(new TextDecoder().decode(data)) as Session;
   } catch {
-    throw new Error('That username and password don’t match. Please try again.');
+    throw new Error('Wrong password. Please try again.');
   }
   if (s.expiresAt < Date.now()) throw new Error('It has been over 30 days. Connect to the internet to sign in.');
   return s;
 };
 
-/* ---------- Signing in ---------- */
+/* ---------- Shops already opened on this device ---------- */
+
+const shopSessions = (): Record<string, Session> => {
+  try {
+    return (JSON.parse(localStorage.getItem(SHOPS_KEY) ?? '{}') as Record<string, Session>) ?? {};
+  } catch {
+    return {};
+  }
+};
+const rememberShop = (username: string, s: Session | null) => {
+  const { [username]: _, ...rest } = shopSessions();
+  try {
+    localStorage.setItem(SHOPS_KEY, JSON.stringify(s ? { ...rest, [username]: s } : rest));
+  } catch {
+    // Storage blocked: the password will be asked each time.
+  }
+};
+
+/** Opens a shop's till with one click. False when this device still needs the shop's password. */
+export const openShop = (username: string): boolean => {
+  const shop = shopSessions()[username];
+  if (!shop || shop.expiresAt < Date.now()) return false;
+  setSession(shop);
+  return true;
+};
+
+/* ---------- Passwords ---------- */
+
+const OWNER = LOGINS[0].username;
 
 export const signIn = async (username: string, password: string) => {
   const { serverKey, offlineKey } = await deriveKeys(username, password);
   let next: Session;
   try {
     if (!navigator.onLine) throw new TypeError('offline');
-    next = await post<Session>('/api/login', { username: cleanName(username), key: serverKey }, 10_000);
-    await lockOffline(next, offlineKey);
+    next = await post<Session>('/api/login', { username, key: serverKey }, 10_000);
+    if (username === OWNER) await lockOffline(next, offlineKey);
+    else rememberShop(username, next);
   } catch (e) {
     if (e instanceof ApiError && e.status < 500) throw e;
-    next = await unlockOffline(username, offlineKey);
+    if (username !== OWNER) throw new Error('No internet. Connect once to open this shop on this device.');
+    next = await unlockOffline(offlineKey);
   }
   setSession(next);
 };
 
 export const needsSetup = async () => (await api<{ needsSetup: boolean }>('/api/status')).needsSetup;
 
-/** First run: creates the owner account and signs in. */
-export const createOwner = async (setupCode: string, name: string, username: string, password: string) => {
-  const { serverKey, offlineKey } = await deriveKeys(username, password);
-  const next = await post<Session>('/api/setup', { setupCode, name, username: cleanName(username), key: serverKey });
-  await lockOffline(next, offlineKey);
+/** First visit to a new site: sets the starting password of all three logins and signs in as the owner. */
+export const chooseStartingPassword = async (password: string) => {
+  const derived = await Promise.all(LOGINS.map((l) => deriveKeys(l.username, password)));
+  const next = await post<Session>('/api/setup', { keys: Object.fromEntries(LOGINS.map((l, i) => [l.username, derived[i].serverKey])) });
+  await lockOffline(next, derived[0].offlineKey);
   setSession(next);
 };
 
-/** The server never sees passwords, so their length is checked here. */
-export const passwordProblem = (password: string) => (password.length < 10 ? 'Use at least 10 characters for the password' : null);
+/** Signs that login out on every device, so it also locks a lost one. */
+export const changePassword = async (username: string, ownerPassword: string, password: string) => {
+  const [owner, next] = await Promise.all([deriveKeys(OWNER, ownerPassword), deriveKeys(username, password)]);
+  const reply = await post<Session>('/api/password', { username, ownerKey: owner.serverKey, key: next.serverKey });
+  if (username !== OWNER) return;
+  await lockOffline(reply, next.offlineKey);
+  setSession(reply);
+};
 
-/* ---------- Staff accounts (owner only) ---------- */
-
-export const listAccounts = async () => (await api<{ users: Account[] }>('/api/users')).users;
-export const addAccount = async (a: { username: string; name: string; role: Role; outletId?: string }, password: string) =>
-  post('/api/users', { ...a, key: (await deriveKeys(a.username, password)).serverKey });
-export const setAccountActive = (username: string, active: boolean) => post(`/api/users/${username}`, { active });
-export const setAccountPassword = async (username: string, password: string) =>
-  post(`/api/users/${username}`, { key: (await deriveKeys(username, password)).serverKey });
+/** The server never sees the password, so its length is checked here. */
+export const passwordProblem = (password: string) => (password.length < 10 ? 'Use at least 10 characters' : null);
 
 /* ---------- Google storage ---------- */
 

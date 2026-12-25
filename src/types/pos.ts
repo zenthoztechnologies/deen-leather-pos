@@ -43,6 +43,8 @@ export interface Outlet {
   id: string;
   name: string;
   shortName: string;
+  /** Trading name on this shop's receipts, when it differs from the business name. */
+  brand?: string;
   code: string;
   address: string;
   phone: string;
