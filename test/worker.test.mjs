@@ -5,55 +5,8 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { convertV4MiniflareOptions, Miniflare, Response as MfResponse } from 'miniflare';
-
-/** Drive files by id: { name, type, parent, label, data }. */
-const files = new Map();
-let googleDown = false;
-let ended = false;
-
-const google = async (request) => {
-  const url = new URL(request.url);
-  if (url.hostname === 'oauth2.googleapis.com') {
-    const f = Object.fromEntries(new URLSearchParams(await request.text()));
-    assert.deepEqual(f, { grant_type: 'refresh_token', client_id: 'id', client_secret: 'secret', refresh_token: 'refresh' });
-    return ended ? MfResponse.json({ error: 'invalid_grant' }, { status: 400 }) : MfResponse.json({ access_token: 'google-token', expires_in: 3600 });
-  }
-  assert.equal(url.hostname, 'www.googleapis.com');
-  assert.equal(request.headers.get('Authorization'), 'Bearer google-token');
-  if (googleDown) return new MfResponse('down', { status: 503 });
-  if (request.method === 'PUT') {
-    files.get(url.searchParams.get('upload_id')).data = Buffer.from(await request.arrayBuffer());
-    return MfResponse.json({ id: url.searchParams.get('upload_id') });
-  }
-  if (request.method === 'POST') {
-    const meta = await request.json();
-    const id = `drive-file-${files.size + 1}`;
-    files.set(id, { name: meta.name, type: request.headers.get('X-Upload-Content-Type') ?? meta.mimeType, parent: meta.parents?.[0], label: meta.appProperties?.pos });
-    return url.pathname.startsWith('/upload/')
-      ? new MfResponse('', { headers: { Location: `https://www.googleapis.com/upload/drive/v3/files?upload_id=${id}` } })
-      : MfResponse.json({ id });
-  }
-  if (request.method === 'PATCH') {
-    const body = await request.json();
-    const f = files.get(url.pathname.split('/').pop());
-    if (body.trashed) f.trashed = true;
-    if (body.appProperties) f.label = body.appProperties.pos;
-    return MfResponse.json({});
-  }
-  if (url.pathname === '/drive/v3/files') {
-    const label = /value='(\w+)'/.exec(url.searchParams.get('q'))[1];
-    const found = [...files].filter(([, f]) => f.label === label && !f.trashed).map(([id]) => ({ id }));
-    return MfResponse.json({ files: url.searchParams.get('orderBy') === 'createdTime desc' ? found.reverse() : found });
-  }
-  const file = files.get(url.pathname.split('/').pop());
-  return file ? new MfResponse(file.data, { headers: { 'Content-Type': file.type } }) : new MfResponse('missing', { status: 404 });
-};
-/** What the owner would see in a Drive folder. */
-const inFolder = (label) => {
-  const [id] = [...files].find(([, f]) => f.label === label) ?? [];
-  return [...files].filter(([, f]) => id && f.parent === id).map(([fileId, f]) => ({ id: fileId, ...f })).sort((a, b) => a.name.localeCompare(b.name));
-};
+import { convertV4MiniflareOptions, Miniflare } from 'miniflare';
+import { answer, files, google, inFolder } from './fake-google.mjs';
 
 let mf, db, out;
 const key = (c) => c.repeat(64);
@@ -77,7 +30,7 @@ before(async () => {
     compatibilityDate: '2026-12-01',
     d1Databases: { DB: 'test' },
     bindings: { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret', GOOGLE_REFRESH_TOKEN: 'refresh' },
-    outboundService: google,
+    outboundService: answer,
   }));
   db = await mf.getD1Database('DB');
   for (const f of readdirSync('migrations').sort()) {
@@ -162,14 +115,14 @@ test('a cashier cannot send owner changes', async () => {
 });
 
 test('photos go to Google Drive and only JPEGs are taken', async () => {
-  ended = true;
+  google.ended = true;
   assert.match((await call('/api/backup', { token: owner, method: 'POST' })).body.error, /new refresh token/);
-  ended = false;
+  google.ended = false;
   const photo = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
   assert.equal((await call('/api/photos', { token: owner, raw: '<script>' })).status, 400);
   const { url } = (await call('/api/photos?name=Red%20Rexine', { token: owner, raw: photo })).body;
   assert.deepEqual(inFolder('photos').map((f) => f.name), ['Red Rexine.jpg']);
-  assert.equal(inFolder('root').some((f) => f.label === 'photos'), true);
+  assert.equal(inFolder('root').some((f) => f.props?.pos === 'photos'), true);
   const res = await mf.dispatchFetch(`http://pos.test${url}`);
   assert.equal(res.headers.get('Content-Type'), 'image/jpeg');
   assert.deepEqual(Buffer.from(await res.arrayBuffer()), photo);
@@ -187,10 +140,10 @@ test('imported files are kept in Drive, and cannot be read through a photo link'
 });
 
 test('backups hold everything, continue where they stopped, and report failures', async () => {
-  googleDown = true;
+  google.down = true;
   assert.equal((await call('/api/backup', { token: owner, method: 'POST' })).status, 502);
   assert.match((await call('/api/storage', { token: owner })).body.error, /503/);
-  googleDown = false;
+  google.down = false;
   const done = await call('/api/backup', { token: owner, method: 'POST' });
   assert.ok(done.body.lastBackup && !done.body.error);
   const [changes, start] = inFolder('backups');
@@ -200,6 +153,78 @@ test('backups hold everything, continue where they stopped, and report failures'
   assert.ok(JSON.parse(start.data).note);
   await call('/api/backup', { token: owner, method: 'POST' });
   assert.equal(inFolder('backups').length, 2);
+});
+
+const drive = async (at = '') => (await call(`/api/drive?${at}`, { token: owner })).body;
+const change = (path, body, token = owner) => call(`/api/drive/${path}`, { token, body });
+
+test('the Drive tab: folders, uploads, rename, move, search and delete', async () => {
+  const home = await drive();
+  assert.deepEqual(home.items.map((i) => i.name), ['Backups', 'Bill uploads', 'Customer bills', 'Full backups', 'Invoices', 'Product photos', 'Quotations', 'Reports', 'Uploads']);
+  assert.ok(home.items.every((i) => i.system));
+  // Opening it again makes no second set.
+  assert.equal((await drive()).items.length, 9);
+
+  assert.equal((await change('folder', { name: 'Rent' })).status, 200);
+  const rent = (await drive()).items.find((i) => i.name === 'Rent');
+  assert.equal(rent.system, false);
+  const up = await call(`/api/drive/upload?name=lease.pdf&parent=${rent.id}`, { token: owner, raw: 'PDF' });
+  assert.equal(up.status, 200);
+  let [lease] = (await drive(`folder=${rent.id}`)).items;
+  assert.equal(lease.size, 3);
+  assert.equal((await call(`/api/drive/file?id=${lease.id}`, { token: owner })).body, 'PDF');
+
+  await change('change', { id: lease.id, name: "Shop's lease.pdf" });
+  const bills = home.items.find((i) => i.name === 'Bill uploads');
+  assert.equal((await change('change', { id: lease.id, parent: bills.id })).status, 200);
+  assert.equal((await drive(`folder=${rent.id}`)).items.length, 0);
+  assert.equal((await drive(`find=${encodeURIComponent("shop's")}`)).items[0].id, lease.id);
+  assert.equal((await change('delete', { id: rent.id })).status, 200);
+  assert.equal((await drive()).items.length, 9);
+
+  const space = (await call('/api/drive/space', { token: owner })).body;
+  assert.ok(space.used > 0 && space.limit === 15 * 1024 ** 3);
+});
+
+test('system folders, backups and photos cannot be changed, and shops have no access', async () => {
+  const { items } = await drive();
+  for (const i of items) {
+    assert.equal((await change('delete', { id: i.id })).status, 403);
+    assert.equal((await change('change', { id: i.id, name: 'x' })).status, 403);
+  }
+  const backups = items.find((i) => i.name === 'Backups');
+  const inside = await drive(`folder=${backups.id}`);
+  assert.ok(inside.managed && inside.items.length && inside.items.every((i) => i.managed));
+  assert.equal((await change('delete', { id: inside.items[0].id })).status, 403);
+  assert.equal((await call(`/api/drive/upload?name=x&parent=${backups.id}`, { token: owner, raw: 'x' })).status, 403);
+  assert.equal((await change('delete', { id: inFolder('photos')[0].id })).status, 403);
+  assert.equal((await call('/api/drive', { token: till })).status, 403);
+  assert.equal((await change('delete', { id: backups.id }, till)).status, 403);
+  assert.equal((await call(`/api/drive/file?id=${inside.items[0].id}`)).status, 401);
+  assert.equal((await change('folder', { name: '  ' })).status, 400);
+  assert.equal((await drive("folder=x'%20or%20'")).error, 'Bad request');
+});
+
+test('tills file bills by month or customer, and a changed bill replaces its copy', async () => {
+  const bill = (extra) => call('/api/bills', { token: till, body: { order: 'ord-1', month: '2026-12', name: 'DSV-1', html: '<html>one</html>', ...extra } });
+  assert.equal((await bill()).status, 200);
+  assert.equal((await bill({ html: '<html>two</html>', name: 'DSV-1 (deleted)' })).status, 200);
+  assert.equal((await bill({ order: 'ord-2', name: 'DSV-2', customerId: 'cus-7', customerName: 'Rizvi & Sons' })).status, 200);
+  assert.deepEqual(inFolder('invoices').map((f) => f.name), ['2026-12']);
+  const [saved, ...others] = inFolder('month-2026-12');
+  assert.equal(others.length, 0);
+  assert.equal(saved.name, 'DSV-1 (deleted)');
+  assert.equal(String(saved.data), '<html>two</html>');
+  assert.deepEqual(inFolder('customers').map((f) => f.name), ['Rizvi & Sons']);
+  assert.deepEqual(inFolder('customer-cus-7').map((f) => f.name), ['DSV-2']);
+  assert.equal((await bill({ order: "x' or '" })).status, 400);
+  assert.equal((await call('/api/bills', { body: {} })).status, 401);
+  assert.match((await call(`/api/drive/file?id=${saved.id}`, { token: owner })).body, /^%PDF/);
+});
+
+test('exported reports are kept under Reports', async () => {
+  await call('/api/uploads?to=reports&name=sales.csv', { token: owner, raw: 'a,b' });
+  assert.match(inFolder('reports')[0].name, /sales\.csv$/);
 });
 
 test('after a reset, a device with old changes joins the new data instead', async () => {
@@ -217,11 +242,11 @@ test('full backups are complete copies, and only the newest three are kept', asy
 
   // Too much for one run: unfinished first, complete after the second, and not repeated the same night.
   await run();
-  assert.equal(sets()[0].label, 'unfinished');
+  assert.equal(sets()[0].props.pos, 'unfinished');
   await run();
   await run();
   assert.equal(sets().length, 1);
-  assert.equal(sets()[0].label, 'fullset');
+  assert.equal(sets()[0].props.pos, 'fullset');
   const parts = [...files.values()].filter((f) => f.parent === sets()[0].id);
   assert.deepEqual(JSON.parse(parts.find((f) => f.name === 'start.json').data), { fresh: true });
   const ids = parts.filter((f) => f.name.startsWith('changes-')).flatMap((f) => JSON.parse(f.data).map((e) => e.id));

@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Clock,
   FileText,
+  HardDrive,
   History,
   Landmark,
   LayoutDashboard,
@@ -25,6 +26,7 @@ import { Products } from './Products';
 import { Customers } from './Customers';
 import { CashUps } from './CashUps';
 import { Labels } from './Labels';
+import { Drive } from './Drive';
 import { Settings } from './Settings';
 import { Accounts } from './Accounts';
 import { TaxPortal } from './TaxPortal';
@@ -69,6 +71,7 @@ export default function AdminPortal() {
     { id: 'customers', label: 'Customers & Credit', icon: Users },
     { id: 'shifts', label: 'Cash-ups', icon: Wallet },
     { id: 'labels', label: 'Price Labels', icon: Tag },
+    { id: 'drive', label: 'Drive', icon: HardDrive },
     { id: 'settings', label: 'Settings & Units', icon: SettingsIcon },
   ];
 
@@ -133,6 +136,7 @@ export default function AdminPortal() {
         {tab === 'customers' && <Customers />}
         {tab === 'shifts' && <CashUps />}
         {tab === 'labels' && <Labels />}
+        {tab === 'drive' && <Drive />}
         {tab === 'settings' && <Settings />}
       </Shell>
 

@@ -5,18 +5,12 @@ import { useStore } from '../context/StoreContext';
 import { dateTime, lkr } from '../lib/format';
 import { getEffectiveUnitPrice, lineNet } from '../lib/totals';
 import { directPrinting, openCashDrawer, printReceiptDirect } from '../lib/printer';
+import { METHOD_LABEL } from '../lib/bills';
 import { Badge, Button, cx, Modal, PrintPortal, useToast } from './ui';
 
 const money = (n: number) => n.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-const methodLabel: Record<Order['method'], string> = {
-  cash: 'Cash',
-  card: 'Card',
-  bank_transfer: 'Bank Transfer',
-  cheque: 'Cheque',
-  credit: 'Store Credit (Account)',
-  split: 'Split Payment',
-};
+const methodLabel = METHOD_LABEL;
 
 /** Name printed for a bill line; in SKU-only mode the product code stands in for the material name. */
 const lineLabel = (l: CartLine, products: Product[], hideNames?: boolean) =>

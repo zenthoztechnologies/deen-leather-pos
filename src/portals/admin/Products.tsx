@@ -145,7 +145,7 @@ const CsvImportModal: React.FC<CsvImportModalProps> = ({ open, onClose, onImport
         'Matte Black',
         'Reinforced Polymer',
       ],
-    ]);
+    ], false);
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {

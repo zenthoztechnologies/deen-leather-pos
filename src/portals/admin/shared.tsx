@@ -2,6 +2,7 @@ import React from 'react';
 import type { Order } from '../../types/pos';
 import { useStore } from '../../context/StoreContext';
 import { startOfDay } from '../../lib/format';
+import { keepUpload } from '../../lib/auth';
 import { Segmented } from '../../components/ui';
 
 export type Period = 'today' | '7d' | '30d' | 'all';
@@ -19,6 +20,7 @@ export type AdminTab =
   | 'reports'
   | 'shifts'
   | 'labels'
+  | 'drive'
   | 'settings';
 
 export const PERIODS: { value: Period; label: string }[] = [
@@ -54,9 +56,12 @@ export const StoreSwitch: React.FC<{ value: string; onChange: (v: string) => voi
   );
 };
 
-export const downloadCsv = (filename: string, rows: (string | number)[][]) => {
+/** Downloads the file and saves a copy under Reports in Google Drive (not for blank templates). */
+export const downloadCsv = (filename: string, rows: (string | number)[][], keep = true) => {
   const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
+  const file = new File(['\ufeff' + csv], filename, { type: 'text/csv;charset=utf-8' });
+  if (keep) keepUpload(file, 'reports');
+  const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;

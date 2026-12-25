@@ -19,6 +19,7 @@ import type {
   PurchaseOrder,
   PurchaseOrderStatus,
 } from '../types/pos';
+import { queueBill, saveBills } from '../lib/bills';
 import { createSeed, invoiceDate, OUTLETS, productPhoto, PRODUCTS, RETIRED_PRODUCT_IDS, STORE_VERSION } from '../data/seed';
 import { cartTotals, summarizeShift } from '../lib/totals';
 import type { ConversionSettings } from '../lib/conversions';
@@ -871,6 +872,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [state, applyAction] = useReducer(reducer, undefined, load);
   // Every change made here is also queued for the other devices (when sync is set up).
   const dispatch = useCallback((a: Action) => {
+    // Bills also go to Google Drive; a deleted one is kept there, marked as deleted.
+    if ('order' in a) queueBill(a.order.id);
+    else if ('orderId' in a) queueBill(a.orderId, a.type === 'deleteOrder' ? stateRef.current.orders.find((o) => o.id === a.orderId) : undefined);
     applyAction(a);
     if (a.type !== 'hydrate' && syncEnabled()) queueEvent(a);
   }, []);
@@ -1013,6 +1017,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.removeEventListener('online', run);
       window.removeEventListener('offline', offline);
     };
+  }, []);
+
+  useEffect(() => {
+    const every = window.setInterval(() => void saveBills(() => stateRef.current).catch(() => {}), 20_000);
+    return () => window.clearInterval(every);
   }, []);
 
   const actions = useMemo(() => makeActions(dispatch, stateRef), [dispatch]);

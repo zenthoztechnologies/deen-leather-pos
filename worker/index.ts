@@ -1,4 +1,5 @@
 import { changePassword, cleanUp, login, setup, status } from './auth';
+import { changeFile, deleteFile, driveSpace, fileBill, listFiles, newFolder, openFile, uploadFile } from './files';
 import { addPhoto, addUpload, backUp, backUpFull, backUpNow, getPhoto, storageStatus } from './google';
 import { HttpError, json } from './http';
 import { putSnapshot, sync } from './sync';
@@ -24,6 +25,22 @@ const route = async (request: Request, env: Env): Promise<Response> => {
       return addPhoto(request, env);
     case 'POST /api/uploads':
       return addUpload(request, env);
+    case 'POST /api/bills':
+      return fileBill(request, env);
+    case 'GET /api/drive':
+      return listFiles(request, env);
+    case 'GET /api/drive/space':
+      return driveSpace(request, env);
+    case 'GET /api/drive/file':
+      return openFile(request, env);
+    case 'POST /api/drive/folder':
+      return newFolder(request, env);
+    case 'POST /api/drive/upload':
+      return uploadFile(request, env);
+    case 'POST /api/drive/change':
+      return changeFile(request, env);
+    case 'POST /api/drive/delete':
+      return deleteFile(request, env);
     case 'GET /api/storage':
       return storageStatus(request, env);
     case 'POST /api/backup':

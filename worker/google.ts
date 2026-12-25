@@ -3,7 +3,7 @@ import { HttpError, json, readBody } from './http';
 import { eventsJson, readEvents, readSnapshot } from './sync';
 
 /*
- * Google Drive: product photos, uploaded files and nightly backups, in a "Leather House POS" folder.
+ * Google Drive: product photos, bills, reports, uploaded files and backups, in a "Leather House POS" folder.
  * Signs in as the shop's Google account with a refresh token that only reaches files this app made
  * (scope drive.file). Nothing in Drive is shared; photos are read through this Worker.
  */
@@ -13,10 +13,10 @@ const MAX_UPLOAD_BYTES = 1_000_000;
 const MAX_BACKUP_PAGES = 6;
 /** Complete copies to keep. The oldest goes only after a newer one is finished. */
 const KEEP_FULL = 3;
-const FILES = 'https://www.googleapis.com/drive/v3/files';
-const FOLDER = 'application/vnd.google-apps.folder';
+export const FILES = 'https://www.googleapis.com/drive/v3/files';
+export const FOLDER = 'application/vnd.google-apps.folder';
 
-const connected = (env: Env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REFRESH_TOKEN);
+export const connected = (env: Env) => !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REFRESH_TOKEN);
 
 /** Access tokens last an hour and belong to the shop's account, not to a request, so they are reused. */
 let cached: { token: string; until: number } | undefined;
@@ -41,18 +41,20 @@ const accessToken = async (env: Env) => {
   return access_token;
 };
 
-const drive = async (env: Env, url: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) => {
+export const drive = async (env: Env, url: string, init: { method?: string; headers?: Record<string, string>; body?: BodyInit } = {}) => {
   const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${await accessToken(env)}` } });
   if (res.ok) return res;
-  await res.body?.cancel();
+  const reply = await res.json<{ error?: { errors?: { reason?: string }[] } }>().catch(() => null);
   if (res.status === 404) throw new HttpError(404, 'Not found');
+  if (reply?.error?.errors?.[0]?.reason === 'storageQuotaExceeded') throw new HttpError(507, 'Google Drive is full');
   throw new Error(`Google Drive replied ${res.status}`);
 };
-const JSON_TYPE = { 'Content-Type': 'application/json' };
+export const JSON_TYPE = { 'Content-Type': 'application/json' };
 
 const folderIds = new Map<string, string>();
+export const forgetFolders = () => folderIds.clear();
 /** Folders are found by a hidden label, so the owner can rename or move them in Drive. */
-const folder = async (env: Env, label: string, name: string, parent?: string): Promise<string> => {
+export const folder = async (env: Env, label: string, name: string, parent?: string): Promise<string> => {
   const known = folderIds.get(label);
   if (known) return known;
   const q = `mimeType = '${FOLDER}' and trashed = false and appProperties has { key='pos' and value='${label}' }`;
@@ -69,19 +71,33 @@ const folder = async (env: Env, label: string, name: string, parent?: string): P
   folderIds.set(label, id);
   return id;
 };
-const SUBFOLDERS = { photos: 'Product photos', uploads: 'Uploads', backups: 'Backups', full: 'Full backups' };
-const subfolder = async (env: Env, to: keyof typeof SUBFOLDERS) =>
+export const SUBFOLDERS = {
+  invoices: 'Invoices',
+  customers: 'Customer bills',
+  quotations: 'Quotations',
+  bills: 'Bill uploads',
+  reports: 'Reports',
+  photos: 'Product photos',
+  uploads: 'Uploads',
+  backups: 'Backups',
+  full: 'Full backups',
+};
+export type System = keyof typeof SUBFOLDERS;
+export const subfolder = async (env: Env, to: System) =>
   folderIds.get(to) ?? (await folder(env, to, SUBFOLDERS[to], await folder(env, 'root', 'Leather House POS')));
 
-const upload = async (env: Env, to: keyof typeof SUBFOLDERS, name: string, type: string, body: string | Uint8Array) =>
+const upload = async (env: Env, to: System, name: string, type: string, body: string | Uint8Array) =>
   uploadInto(env, await subfolder(env, to), name, type, body);
 
-const uploadInto = async (env: Env, parent: string, name: string, type: string, body: string | Uint8Array) => {
+const uploadInto = (env: Env, parent: string, name: string, type: string, body: string | Uint8Array) => send(env, { name, parents: [parent] }, type, body);
+
+/** Creates a file, or replaces the contents of an existing one. A mimeType in "about" asks Google to convert it. */
+export const send = async (env: Env, about: object, type: string, body: string | Uint8Array, existing?: string) => {
   // Google's two-step upload: the simple kinds stop at 5 MB, which a backup can pass.
-  const start = await drive(env, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
-    method: 'POST',
+  const start = await drive(env, `https://www.googleapis.com/upload/drive/v3/files${existing ? `/${existing}` : ''}?uploadType=resumable&fields=id`, {
+    method: existing ? 'PATCH' : 'POST',
     headers: { ...JSON_TYPE, 'X-Upload-Content-Type': type },
-    body: JSON.stringify({ name, parents: [parent] }),
+    body: JSON.stringify(about),
   });
   await start.body?.cancel();
   const place = start.headers.get('Location');
@@ -90,8 +106,8 @@ const uploadInto = async (env: Env, parent: string, name: string, type: string, 
 };
 
 /** A readable file name for Drive from what the app sent. */
-const fileName = (request: Request, fallback: string) =>
-  (new URL(request.url).searchParams.get('name') ?? '').replace(/[\u0000-\u001f/\\]/g, ' ').trim().slice(0, 100) || fallback;
+const fileName = (request: Request, fallback: string) => tidyName(new URL(request.url).searchParams.get('name') ?? '') || fallback;
+export const tidyName = (name: string) => name.replace(/[\u0000-\u001f/\\]/g, ' ').trim().slice(0, 100);
 
 /* ---------- Product photos ---------- */
 
@@ -120,12 +136,13 @@ export const getPhoto = async (env: Env, name: string) => {
   });
 };
 
-/** Keeps a copy of a file the owner loaded into the app, such as a product list. */
+/** Keeps a copy of a file the owner loaded into the app, such as a product list, or of a report they exported. */
 export const addUpload = async (request: Request, env: Env) => {
   await requireOwner(request, env);
   if (!connected(env)) throw new HttpError(503, 'Google Drive is not connected');
   const file = await readBody(request, MAX_UPLOAD_BYTES);
-  await upload(env, 'uploads', `${new Date().toISOString().slice(0, 10)} ${fileName(request, 'upload.csv')}`, 'text/csv', file);
+  const to = new URL(request.url).searchParams.get('to') === 'reports' ? 'reports' : 'uploads';
+  await upload(env, to, `${new Date().toISOString().slice(0, 10)} ${fileName(request, 'upload.csv')}`, 'text/csv', file);
   return json({ ok: true });
 };
 

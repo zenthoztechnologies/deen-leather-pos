@@ -6,7 +6,7 @@ It keeps working without internet and syncs when the connection is back.
 - **App**: React + Vite, in `src/`
 - **Server**: one Cloudflare Worker, in `worker/`, which also serves the app
 - **Database**: Cloudflare D1, tables in `migrations/`
-- **Google Drive**: product photos, imported files and a nightly backup (1:00 am Sri Lanka time)
+- **Google Drive**: bills, reports, photos, uploads and backups; the nightly one runs at 1:00 am Sri Lanka time
 - **Print helper**: `print-helper/`, for Windows printers; the app offers `public/downloads/DeenLeatherPrintHelper.zip`
 
 ## Run it on your computer
@@ -47,6 +47,11 @@ Free (15 GB, shared with the account's Gmail) and needs no card. Use the shop's 
    in, and **Exchange authorization code for tokens**.
 5. In Cloudflare, Workers & Pages > deen-leather-pos > Settings > Variables and Secrets, add as type **Secret**:
    `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`.
+
+The owner's **Drive** tab shows these files and can add, rename, move and delete them. Folders marked System are made by the
+app. Every settled bill is saved by itself as a document: under `Customer bills` for a saved customer, otherwise under
+`Invoices` by month. Exported reports go to `Reports`. Files added directly in Google Drive do not show in the tab, since the
+app only reaches what it made.
 
 Besides the nightly backup, a complete copy is saved in `Full backups` every Monday and Thursday morning. The newest 3 are
 kept; older ones go to Drive's bin once a newer copy is complete. In each, `start.json` plus the `changes-*.json` files in

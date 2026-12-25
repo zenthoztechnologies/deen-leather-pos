@@ -116,6 +116,13 @@ export const api = async <T>(path: string, init: RequestInit = {}): Promise<T> =
   }
   throw error;
 };
+/** For replies that are a file. */
+export const apiFile = async (path: string): Promise<Blob> => {
+  const res = await fetch(path, { headers: { Authorization: `Bearer ${session?.token}` }, signal: AbortSignal.timeout(120_000) });
+  if (res.ok) return res.blob();
+  const reply = (await res.json().catch(() => null)) as { error?: string } | null;
+  throw new ApiError(res.status, reply?.error || `Server not available (${res.status})`);
+};
 const post = <T>(path: string, body: unknown, timeout = 30_000) =>
   api<T>(path, {
     method: 'POST',
@@ -238,5 +245,6 @@ export const uploadPhoto = async (dataUrl: string, name: string): Promise<string
   }
 };
 
-/** Keeps a copy of an imported file in Google Drive. The import itself does not depend on it. */
-export const keepUpload = (file: File) => void api(`/api/uploads?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }).catch(() => {});
+/** Keeps a copy of an imported file, or of a report, in Google Drive. The import or download itself does not depend on it. */
+export const keepUpload = (file: File, to: 'uploads' | 'reports' = 'uploads') =>
+  void api(`/api/uploads?to=${to}&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file }).catch(() => {});
