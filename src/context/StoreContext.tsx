@@ -21,6 +21,7 @@ import type {
   PurchaseOrderStatus,
 } from '../types/pos';
 import { sendDigest } from '../lib/digest';
+import { moveStock } from '../lib/stock';
 import { queueBill, saveBills } from '../lib/bills';
 import { nextSeq, numberFormat, ruleOf, unusedNumber, usedNumbers } from '../lib/numbering';
 import { createSeed, invoiceDate, OUTLETS, productPhoto, PRODUCTS, RETIRED_PRODUCT_IDS, STORE_VERSION } from '../data/seed';
@@ -114,24 +115,8 @@ const reducer = (s: StoreData, a: Action): StoreData => {
       return a.data;
 
     case 'addOrder': {
-      const order = { ...a.order, invoiceNo: unusedNumber(a.order.invoiceNo, usedNumbers(s, 'invoice')) };
-      // Deduct stock for each product on the order
-      const qtyById = new Map<string, number>();
-      for (const l of order.lines) {
-        qtyById.set(l.productId, (qtyById.get(l.productId) ?? 0) + l.qty);
-      }
-
-      const updatedProducts = s.products.map((p) =>
-        qtyById.has(p.id)
-          ? {
-              ...p,
-              stock: {
-                ...p.stock,
-                [order.outletId]: Math.max(0, Math.round(((p.stock[order.outletId] ?? 0) - qtyById.get(p.id)!) * 100) / 100),
-              },
-            }
-          : p
-      );
+      const { products: updatedProducts, taken } = moveStock(s.products, undefined, a.order);
+      const order = { ...a.order, taken, invoiceNo: unusedNumber(a.order.invoiceNo, usedNumbers(s, 'invoice')) };
 
       // If credit purchase, add to customer balance
       const updatedCustomers = order.customerId
@@ -155,11 +140,10 @@ const reducer = (s: StoreData, a: Action): StoreData => {
     }
 
     case 'updateOrder': {
-      const exists = s.orders.some((o) => o.id === a.order.id);
-      return {
-        ...s,
-        orders: exists ? s.orders.map((o) => (o.id === a.order.id ? a.order : o)) : [a.order, ...s.orders],
-      };
+      const prev = s.orders.find((o) => o.id === a.order.id);
+      // This moves no stock, so what the bill took stays as it was.
+      const order: Order = { ...a.order, taken: prev ? prev.taken : {} };
+      return { ...s, orders: prev ? s.orders.map((o) => (o === prev ? order : o)) : [order, ...s.orders] };
     }
 
     case 'editOrder': {
@@ -167,24 +151,9 @@ const reducer = (s: StoreData, a: Action): StoreData => {
       if (!prev) return s;
       const next = a.order;
 
-      // Put the old bill's items back where they were sold, then take the edited items out.
-      const stockDelta = new Map<string, Map<string, number>>();
-      const bump = (productId: string, outletId: string, d: number) => {
-        const m = stockDelta.get(productId) ?? new Map<string, number>();
-        m.set(outletId, (m.get(outletId) ?? 0) + d);
-        stockDelta.set(productId, m);
-      };
-      for (const l of prev.lines) bump(l.productId, prev.outletId, l.qty);
-      for (const l of next.lines) bump(l.productId, next.outletId, -l.qty);
-      const products = s.products.map((p) => {
-        const m = stockDelta.get(p.id);
-        if (!m) return p;
-        const stock = { ...p.stock };
-        for (const [outletId, d] of m) stock[outletId] = Math.max(0, round2((stock[outletId] ?? 0) + d));
-        return { ...p, stock };
-      });
+      const { products, taken } = moveStock(s.products, prev, next);
 
-      // Same for anything owed on store credit, even if the bill moved to another customer.
+      // Move anything owed on store credit too, even if the bill moved to another customer.
       const creditDelta = new Map<string, number>();
       if (prev.customerId && prev.paid.credit) creditDelta.set(prev.customerId, -(prev.paid.credit || 0));
       if (next.customerId && next.paid.credit)
@@ -197,7 +166,7 @@ const reducer = (s: StoreData, a: Action): StoreData => {
         ...s,
         products,
         customers,
-        orders: s.orders.map((o) => (o.id === next.id ? { ...next, updatedAt: new Date().toISOString() } : o)),
+        orders: s.orders.map((o) => (o.id === next.id ? { ...next, taken, updatedAt: new Date().toISOString() } : o)),
       };
     }
 
@@ -205,23 +174,7 @@ const reducer = (s: StoreData, a: Action): StoreData => {
       const target = s.orders.find((o) => o.id === a.orderId);
       if (!target) return s;
 
-      // Restock the items if order was not cancelled
-      const qtyById = new Map<string, number>();
-      for (const l of target.lines) {
-        qtyById.set(l.productId, (qtyById.get(l.productId) ?? 0) + l.qty);
-      }
-
-      const updatedProducts = s.products.map((p) =>
-        qtyById.has(p.id)
-          ? {
-              ...p,
-              stock: {
-                ...p.stock,
-                [target.outletId]: Math.round(((p.stock[target.outletId] ?? 0) + qtyById.get(p.id)!) * 100) / 100,
-              },
-            }
-          : p
-      );
+      const { products: updatedProducts } = moveStock(s.products, target, undefined);
 
       // Revert customer balance if it was charged on credit
       const updatedCustomers = target.customerId && target.paid.credit > 0

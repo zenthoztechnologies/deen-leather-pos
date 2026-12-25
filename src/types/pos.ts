@@ -206,6 +206,7 @@ export interface Order {
   customerName?: string;
   customerPhone?: string;
   lines: CartLine[];
+  taken?: Record<string, number>; // stock this bill really took, by product; less than sold when stock ran out
   subtotal: number;
   discount: number;
   tax: number;
